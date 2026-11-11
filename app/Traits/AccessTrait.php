@@ -101,6 +101,14 @@ trait AccessTrait
         "Small Groups" => ['View small groups', 'Manage small groups', 'Verify small group attendance'],
     ];
 
+    public static $financials = [
+        "Financials" => ['View Financials', 'Add Financials', 'Edit Financials', 'Delete Financials'],
+    ];
+
+    public static $quisatPay = [
+        "Quisat Pay" => ['View Quisat Pay', 'Manage Quisat Pay'],
+    ];
+
     public static function spreadArrayKeys($assocArray)
     {
         $result = [];
@@ -145,7 +153,9 @@ trait AccessTrait
                 static::$attendance,
                 static::$members,
                 static::$assignments,
-                static::$smallGroups
+                static::$smallGroups,
+                static::$financials,
+                static::$quisatPay
             )
         );
         return $roles;
@@ -179,6 +189,8 @@ trait AccessTrait
             "Members (Students, Parents)" => self::$members,
             "Assignments" => self::$assignments,
             "Small Groups" => self::$smallGroups,
+            "Financials" => self::$financials,
+            "Quisat Pay" => self::$quisatPay,
         ];
 
         if (!empty($exclude)) {

@@ -173,7 +173,7 @@ class PocketPayTest extends TestCase
         $this->assertParentSms('pocket_pay.card_activated', 'activated by attendant Grace');
     }
 
-    public function test_sale_debits_card_and_float_and_texts_parent(): void
+    public function test_sale_debits_card_and_float_without_an_sms(): void
     {
         $this->readyCard(balance: 10000, float: 50000);
         $token = $this->attendantToken();
@@ -187,7 +187,7 @@ class PocketPayTest extends TestCase
         $this->assertStringStartsWith('QPP', $response->json('data.sale.receipt_number'));
         $this->assertSame(1, $this->card->transactions()->where('type', 'sale')->count());
         $this->assertSame(1, $this->canteen->floatTransactions()->where('type', 'sale')->count());
-        $this->assertParentSms('pocket_pay.sale', 'spent UGX 2,500 at Main Canteen. Card balance: UGX 7,500');
+        $this->assertNull(SmsMessage::where('purpose', 'pocket_pay.sale')->first());
     }
 
     public function test_sale_is_refused_for_wrong_pin_low_balance_daily_limit_and_low_float(): void

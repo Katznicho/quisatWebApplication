@@ -314,6 +314,67 @@ class CanteenDetail extends Component implements HasActions, HasForms
             });
     }
 
+    public function editAttendantAction(): Action
+    {
+        return Action::make('editAttendant')
+            ->label('Edit')
+            ->icon('heroicon-o-pencil-square')
+            ->color('gray')
+            ->size('sm')
+            ->link()
+            ->modalHeading('Edit attendant')
+            ->modalDescription('The name and phone are what this person uses in the Quisat Attendant app.')
+            ->fillForm(function (array $arguments): array {
+                $attendant = $this->attendant($arguments);
+
+                return [
+                    'name' => $attendant->name,
+                    'phone' => $attendant->phone,
+                ];
+            })
+            ->form([
+                Forms\Components\TextInput::make('name')->required()->maxLength(120)->placeholder('e.g. Grace Nakato'),
+                Forms\Components\TextInput::make('phone')
+                    ->tel()
+                    ->placeholder('e.g. 0772 123 456')
+                    ->required()
+                    ->helperText('They log in with this number. Their PIN stays the same.'),
+            ])
+            ->action(function (array $arguments, array $data, Action $action): void {
+                $attendant = $this->attendant($arguments);
+                $phone = app(MarzSmsService::class)->normalizePhone($data['phone']);
+
+                if (! $phone) {
+                    Notification::make()->title('Enter a valid phone number.')->danger()->send();
+                    $action->halt();
+                }
+
+                $taken = CanteenAttendant::withTrashed()
+                    ->where('phone', $phone)
+                    ->where('id', '!=', $attendant->id)
+                    ->exists();
+
+                if ($taken) {
+                    Notification::make()->title('This phone number is already used by an attendant.')->danger()->send();
+                    $action->halt();
+                }
+
+                $phoneChanged = $phone !== $attendant->phone;
+                $attendant->update([
+                    'name' => $data['name'],
+                    'phone' => $phone,
+                ]);
+
+                if ($phoneChanged && $attendant->status === CanteenAttendant::STATUS_PENDING_SETUP) {
+                    $this->sendOtp($attendant->fresh(), 'Attendant updated');
+
+                    return;
+                }
+
+                Notification::make()->title('Attendant updated')->success()->send();
+            });
+    }
+
     public function allowWithdrawalsAction(): Action
     {
         return Action::make('allowWithdrawals')

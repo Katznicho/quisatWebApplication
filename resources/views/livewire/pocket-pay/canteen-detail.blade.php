@@ -495,6 +495,7 @@
                                     <td class="{{ $tdRight }}">
                                         @unless ($attendant->trashed())
                                             <div class="flex items-center justify-end gap-3">
+                                                {{ ($this->editAttendantAction)(['attendant' => $attendant->id]) }}
                                                 @if ($attendant->status === \App\Models\CanteenAttendant::STATUS_DISABLED)
                                                     {{ ($this->enableAttendantAction)(['attendant' => $attendant->id]) }}
                                                 @else

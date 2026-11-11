@@ -4,9 +4,11 @@ namespace App\Livewire\SchoolManagement;
 
 use App\Models\ClassRoom;
 use App\Models\QuisatAlbum;
+use App\Models\QuisatAlbumComment;
 use App\Models\QuisatAlbumMedia;
 use App\Services\QuisatAlbumNotificationService;
 use Filament\Forms\Components\FileUpload;
+use Filament\Notifications\Notification;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -57,9 +59,28 @@ class QuisatMomentsManagement extends Component implements HasForms, HasTable
             ])
             ->actions([
                 EditAction::make()
-                    ->form($this->formSchema(false))
+                    ->form($this->formSchema())
                     ->using(function (array $data, QuisatAlbum $record) use ($businessId) {
                         return $this->persistAlbum($data, $businessId, $record);
+                    }),
+                Tables\Actions\Action::make('comment')
+                    ->label('Comment')
+                    ->icon('heroicon-o-chat-bubble-left')
+                    ->form([
+                        Textarea::make('body')
+                            ->label('Comment')
+                            ->required()
+                            ->maxLength(1000)
+                            ->placeholder('e.g. Lovely class today'),
+                    ])
+                    ->action(function (QuisatAlbum $record, array $data): void {
+                        QuisatAlbumComment::create([
+                            'album_id' => $record->id,
+                            'user_id' => Auth::id(),
+                            'body' => $data['body'],
+                            'visible_to_staff_only' => false,
+                        ]);
+                        Notification::make()->title('Comment posted. Parents in this class can see it.')->success()->send();
                     }),
                 DeleteAction::make(),
             ])
@@ -95,6 +116,7 @@ class QuisatMomentsManagement extends Component implements HasForms, HasTable
         if ($withPhotos) {
             $fields[] = FileUpload::make('photos')
                 ->label('Photos')
+                ->helperText('Add many photos to this one album. Up to 40.')
                 ->multiple()
                 ->image()
                 ->directory('quisat-moments')

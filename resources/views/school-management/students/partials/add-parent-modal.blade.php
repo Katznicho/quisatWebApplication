@@ -1,11 +1,3 @@
-<div class="mt-4">
-    <button type="button" onclick="document.getElementById('addParentModal').classList.remove('hidden')"
-        class="inline-flex items-center rounded-md border border-blue-600 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">
-        Add Parent
-    </button>
-    <p class="mt-1 text-sm text-gray-500">The child details stay on this form. Link the parent before you save the child.</p>
-</div>
-
 <div id="addParentModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
     <form id="addParentForm" class="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl dark:bg-gray-800" onsubmit="return submitAddParent(event)">
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Add Parent</h3>

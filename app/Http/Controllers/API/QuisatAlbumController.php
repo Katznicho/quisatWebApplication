@@ -93,13 +93,6 @@ class QuisatAlbumController extends Controller
             'comments.user:id,name',
         ]);
 
-        if ($user instanceof ParentGuardian) {
-            $album->setRelation('comments', $album->comments->filter(function ($comment) use ($user) {
-                return (int) $comment->parent_guardian_id === (int) $user->id
-                    || $comment->user_id;
-            })->values());
-        }
-
         return response()->json([
             'success' => true,
             'data' => [
@@ -252,7 +245,7 @@ class QuisatAlbumController extends Controller
                 'media_id' => $validated['media_id'] ?? null,
                 'parent_guardian_id' => $user->id,
                 'body' => $validated['body'],
-                'visible_to_staff_only' => true,
+                'visible_to_staff_only' => false,
             ]);
         } elseif ($user instanceof User) {
             $comment = QuisatAlbumComment::create([

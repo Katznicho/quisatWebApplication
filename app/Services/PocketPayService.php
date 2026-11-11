@@ -321,14 +321,6 @@ class PocketPayService
             return $sale;
         });
 
-        $card->refresh();
-        $this->notifyParent(
-            $card,
-            "{$this->studentName($card)} spent UGX {$this->money($amount)} at {$this->clip($canteen->name, 22)}. Card balance: UGX {$this->money($card->balance)}. Ref {$sale->receipt_number}.",
-            'pocket_pay.sale',
-            $sale,
-        );
-
         return $sale->load('card.student');
     }
 
@@ -853,7 +845,7 @@ class PocketPayService
     }
 
     /**
-     * Every card action is reported to the parent by SMS when they have a phone number.
+     * Card changes are reported to the parent by SMS when they have a phone number. Sales are not.
      */
     protected function notifyParent(?PocketPayCard $card, string $message, string $purpose, ?Model $related = null): void
     {

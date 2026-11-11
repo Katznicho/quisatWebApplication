@@ -34,7 +34,7 @@
                     $previewSrc = $hasPhoto ? asset('storage/' . $student->photo) : 'https://ui-avatars.com/api/?name=Student&background=random';
                 @endphp
 
-                <form action="{{ route('school-management.students.update', $student) }}" method="POST" enctype="multipart/form-data">
+                <form id="student-form" action="{{ route('school-management.students.update', $student) }}" method="POST" enctype="multipart/form-data">
                     @csrf
                     @method('PUT')
 
@@ -286,7 +286,13 @@
                                     @enderror
                                 </div>
                             </div>
-                            @include('school-management.students.partials.add-parent-modal')
+                            <div class="mt-4">
+                                <button type="button" onclick="document.getElementById('addParentModal').classList.remove('hidden')"
+                                    class="inline-flex items-center rounded-md border border-blue-600 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">
+                                    Add Parent
+                                </button>
+                                <p class="mt-1 text-sm text-gray-500">The child details stay on this form. Link the parent before you save the child.</p>
+                            </div>
                         </div>
 
                         <!-- Contact Information -->
@@ -371,12 +377,13 @@
                             Cancel
                         </a>
 
-                        <button type="submit"
+                        <button type="submit" form="student-form"
                                 class="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700">
                             {{ $isChurch ? 'Update Child' : 'Update Student' }}
                         </button>
                     </div>
                 </form>
+                @include('school-management.students.partials.add-parent-modal')
             </div>
         </div>
     </div>
