@@ -7,6 +7,7 @@ use App\Models\BroadcastAnnouncement;
 use App\Models\ParentGuardian;
 use App\Models\User;
 use App\Services\AnnouncementNotificationService;
+use App\Support\SafePublicUpload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -127,10 +128,8 @@ class AnnouncementController extends Controller
                     $directory = $fileType === 'image' ? 'announcements/images' : 
                                 ($fileType === 'video' ? 'announcements/videos' : 'announcements/files');
                     
-                    // Decode base64 and store file
-                    $fileContent = base64_decode($base64);
-                    $extension = pathinfo($fileName, PATHINFO_EXTENSION) ?: 
-                                ($fileType === 'image' ? 'jpg' : ($fileType === 'video' ? 'mp4' : 'bin'));
+                    $fileContent = SafePublicUpload::decode($base64);
+                    $extension = SafePublicUpload::extension($fileName);
                     $storedFileName = uniqid() . '_' . time() . '.' . $extension;
                     $path = $directory . '/' . $storedFileName;
                     

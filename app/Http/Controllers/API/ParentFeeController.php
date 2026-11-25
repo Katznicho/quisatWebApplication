@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Fee;
 use App\Models\ParentGuardian;
 use App\Services\MarzPayCheckoutService;
+use App\Support\SafePublicUpload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -296,17 +297,8 @@ class ParentFeeController extends Controller
             return [];
         }
 
-        $base64 = $proof['base64'];
-        if (str_contains($base64, ',')) {
-            $base64 = explode(',', $base64, 2)[1];
-        }
-
-        $binary = base64_decode($base64, true);
-        if ($binary === false) {
-            return [];
-        }
-
-        $extension = pathinfo((string) ($proof['name'] ?? 'proof.jpg'), PATHINFO_EXTENSION) ?: 'jpg';
+        $binary = SafePublicUpload::decode($proof['base64']);
+        $extension = SafePublicUpload::extension((string) ($proof['name'] ?? 'proof.jpg'));
         $path = 'fee-proofs/'.$fee->business_id.'/'.$fee->id.'-'.Str::uuid().'.'.$extension;
         Storage::disk('public')->put($path, $binary);
 

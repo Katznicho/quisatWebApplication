@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\StudentDocument;
 use App\Models\ParentGuardian;
 use App\Models\User;
+use App\Support\SafePublicUpload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -114,23 +115,9 @@ class StudentDocumentController extends Controller
         }
 
         $fileData = $validated['file'];
-        $base64 = $fileData['base64'];
-
-        if (str_contains($base64, ',')) {
-            $base64 = explode(',', $base64, 2)[1];
-        }
-
-        $binary = base64_decode($base64, true);
-
-        if ($binary === false) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Invalid file payload.',
-            ], 422);
-        }
-
         $originalName = $fileData['name'];
-        $extension = pathinfo($originalName, PATHINFO_EXTENSION) ?: 'bin';
+        $extension = SafePublicUpload::extension($originalName);
+        $binary = SafePublicUpload::decode($fileData['base64']);
         $filename = Str::uuid() . '_' . time() . '.' . $extension;
         $directory = 'student-documents/'.$business->id;
         $path = $directory.'/'.$filename;

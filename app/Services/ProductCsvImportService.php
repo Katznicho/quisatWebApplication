@@ -297,8 +297,13 @@ class ProductCsvImportService
                     $extension = 'jpg';
                 }
 
+                $body = $response->body();
+                if (preg_match('/<\?(php|=)/i', $body)) {
+                    return null;
+                }
+
                 $path = 'products/'.Str::uuid().'.'.$extension;
-                Storage::disk('public')->put($path, $response->body());
+                Storage::disk('public')->put($path, $body);
 
                 return $path;
             } catch (\Throwable) {

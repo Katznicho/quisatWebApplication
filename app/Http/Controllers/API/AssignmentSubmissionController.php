@@ -8,6 +8,7 @@ use App\Models\ClassAssignment;
 use App\Models\ParentGuardian;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\SafePublicUpload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -82,9 +83,8 @@ class AssignmentSubmissionController extends Controller
             $fileName = $validated['submission_file']['name'];
             $fileSize = $validated['submission_file']['size'] ?? 0;
 
-            // Decode base64 and store file
-            $fileContent = base64_decode($base64);
-            $extension = pathinfo($fileName, PATHINFO_EXTENSION) ?: 'bin';
+            $fileContent = SafePublicUpload::decode($base64);
+            $extension = SafePublicUpload::extension($fileName);
             $storedFileName = uniqid() . '_' . time() . '.' . $extension;
             $path = 'assignments/submissions/' . $storedFileName;
 

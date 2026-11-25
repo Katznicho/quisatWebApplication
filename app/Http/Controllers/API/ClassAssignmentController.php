@@ -10,6 +10,7 @@ use App\Models\ParentGuardian;
 use App\Models\Timetable;
 use App\Models\User;
 use App\Services\AssignmentNotificationService;
+use App\Support\SafePublicUpload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -182,10 +183,8 @@ class ClassAssignmentController extends Controller
                         
                         $directory = 'assignments/files';
                         
-                        // Decode base64 and store file
-                        $fileContent = base64_decode($base64);
-                        $extension = pathinfo($fileName, PATHINFO_EXTENSION) ?: 
-                                    ($fileType === 'docx' ? 'docx' : ($fileType === 'doc' ? 'doc' : ($fileType === 'pdf' ? 'pdf' : 'bin')));
+                        $fileContent = SafePublicUpload::decode($base64);
+                        $extension = SafePublicUpload::extension($fileName);
                         $storedFileName = uniqid() . '_' . time() . '.' . $extension;
                         $path = $directory . '/' . $storedFileName;
                         
