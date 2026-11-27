@@ -10,11 +10,17 @@ use App\Services\FeeParentNotificationService;
 use App\Support\TenantScope;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
+use App\Models\ClassRoom;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Get;
 use Filament\Notifications\Notification;
+use Illuminate\Validation\ValidationException;
 use Filament\Tables;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\CreateAction;
@@ -57,14 +63,151 @@ class FeeManagement extends Component implements HasForms, HasTable
             ->all();
     }
 
-    private function feeFormSchema(): array
+    private function classRoomOptions(): array
+    {
+        $businessId = $this->businessId();
+
+        return ClassRoom::query()
+            ->when($businessId, fn (Builder $q) => $q->where('business_id', $businessId))
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    private function classLevel(?ClassRoom $classRoom): ?string
+    {
+        $name = trim((string) ($classRoom?->name ?? ''));
+        if ($name === '') {
+            return null;
+        }
+        if (preg_match('/^(.+?\d+[A-Za-z]*)\b/u', $name, $matches)) {
+            return trim($matches[1]);
+        }
+        $parts = preg_split('/\s+/', $name) ?: [$name];
+
+        return $parts[0] ?? $name;
+    }
+
+    private function levelOptions(): array
+    {
+        $levels = [];
+        foreach ($this->classRoomOptions() as $id => $name) {
+            $room = new ClassRoom(['name' => $name]);
+            $room->id = $id;
+            $level = $this->classLevel($room);
+            if ($level) {
+                $levels[$level] = $level;
+            }
+        }
+        ksort($levels);
+
+        return $levels;
+    }
+
+    private function eligibleStudentIds(array $data): array
+    {
+        $businessId = $this->businessId();
+        $applies = $data['applies_to'] ?? 'student';
+
+        if ($applies === 'class') {
+            $classIds = array_filter((array) ($data['class_room_ids'] ?? []));
+
+            return Student::query()
+                ->when($businessId, fn (Builder $q) => $q->where('business_id', $businessId))
+                ->whereIn('class_room_id', $classIds)
+                ->pluck('id')
+                ->all();
+        }
+
+        if ($applies === 'level') {
+            $level = trim((string) ($data['level'] ?? ''));
+            $classIds = [];
+            foreach (ClassRoom::query()->when($businessId, fn (Builder $q) => $q->where('business_id', $businessId))->get() as $room) {
+                if ($this->classLevel($room) === $level) {
+                    $classIds[] = $room->id;
+                }
+            }
+
+            return Student::query()
+                ->when($businessId, fn (Builder $q) => $q->where('business_id', $businessId))
+                ->whereIn('class_room_id', $classIds)
+                ->pluck('id')
+                ->all();
+        }
+
+        $studentId = (int) ($data['student_id'] ?? 0);
+
+        return $studentId > 0 ? [$studentId] : [];
+    }
+
+    private function feeAlreadyExists(int $studentId, array $data): bool
+    {
+        return Fee::query()
+            ->where('student_id', $studentId)
+            ->whereNull('clinic_patient_id')
+            ->where('fee_type', trim((string) ($data['fee_type'] ?? '')))
+            ->where('term_label', trim((string) ($data['term_label'] ?? '')) ?: null)
+            ->exists();
+    }
+
+    private function collectionMethodOptions(): array
+    {
+        return Fee::collectionMethodOptions();
+    }
+
+    private function feeFormSchema(bool $creating = true): array
     {
         return [
+            ...($creating ? [
+                Radio::make('applies_to')
+                    ->label('Fee applies to')
+                    ->options([
+                        'student' => 'Individual student',
+                        'class' => 'Class',
+                        'level' => 'Level',
+                    ])
+                    ->default('student')
+                    ->inline()
+                    ->live(),
+            ] : []),
             Select::make('student_id')
                 ->label('Student')
                 ->options(fn () => $this->studentOptions())
                 ->searchable()
-                ->required(),
+                ->required(fn (Get $get) => ! $creating || ($get('applies_to') ?? 'student') === 'student')
+                ->visible(fn (Get $get) => ! $creating || ($get('applies_to') ?? 'student') === 'student'),
+            CheckboxList::make('class_room_ids')
+                ->label('Classes')
+                ->options(fn () => $this->classRoomOptions())
+                ->columns(2)
+                ->required(fn (Get $get) => $creating && ($get('applies_to') ?? 'student') === 'class')
+                ->visible(fn (Get $get) => $creating && ($get('applies_to') ?? 'student') === 'class')
+                ->dehydrated(fn (Get $get) => $creating && ($get('applies_to') ?? 'student') === 'class'),
+            Select::make('level')
+                ->label('Level')
+                ->options(fn () => $this->levelOptions())
+                ->required(fn (Get $get) => $creating && ($get('applies_to') ?? 'student') === 'level')
+                ->visible(fn (Get $get) => $creating && ($get('applies_to') ?? 'student') === 'level')
+                ->dehydrated(fn (Get $get) => $creating && ($get('applies_to') ?? 'student') === 'level'),
+            Placeholder::make('eligible_preview')
+                ->label('Eligible students')
+                ->content(function (Get $get) use ($creating) {
+                    if (! $creating) {
+                        return '';
+                    }
+                    $count = count($this->eligibleStudentIds([
+                        'applies_to' => $get('applies_to') ?? 'student',
+                        'student_id' => $get('student_id'),
+                        'class_room_ids' => $get('class_room_ids') ?? [],
+                        'level' => $get('level'),
+                    ]));
+                    $amount = (float) ($get('amount') ?? 0);
+                    $currency = TenantScope::displayCurrency();
+
+                    return $count.' eligible student'.($count === 1 ? '' : 's')
+                        .($amount > 0 ? ' · '.$currency.' '.number_format($amount, 0).' each' : '');
+                })
+                ->visible(fn () => $creating),
             TextInput::make('term_label')
                 ->label('Term')
                 ->maxLength(255)
@@ -87,6 +230,7 @@ class FeeManagement extends Component implements HasForms, HasTable
                     'Other',
                 ]),
             TextInput::make('amount')
+                ->label('Amount per student')
                 ->numeric()
                 ->prefix(fn () => TenantScope::displayCurrency())
                 ->required()
@@ -94,23 +238,25 @@ class FeeManagement extends Component implements HasForms, HasTable
                 ->placeholder('Enter amount'),
             DatePicker::make('due_date')
                 ->required(),
-            Textarea::make('notes')
-                ->placeholder('Enter notes')
+            Select::make('collection_method')
+                ->label('Payment method')
+                ->options(fn () => $this->collectionMethodOptions())
+                ->required()
+                ->live()
+                ->helperText('The parent will see only this method on the bill.'),
+            Textarea::make('payment_instructions')
+                ->label('Payment instructions')
+                ->placeholder('Shown to the parent on this bill, e.g. pay at the school bank or use the SchoolPay number below.')
                 ->rows(3),
-            Select::make('external_payment_system')
-                ->label('Other payment system')
-                ->options([
-                    'school_pay' => 'School Pay',
-                    'sure_pay' => 'Sure Pay',
-                    'other' => 'Other',
-                ])
-                ->placeholder('None (MarzPay / cash in app)')
-                ->nullable(),
             TextInput::make('external_student_code')
-                ->label('External student code / ID')
+                ->label('Student payment number')
                 ->maxLength(255)
-                ->placeholder('School Pay / Sure Pay student code')
-                ->visible(fn ($get) => filled($get('external_payment_system'))),
+                ->placeholder('SchoolPay / SurePay number for this child')
+                ->helperText('For class or level billing, each child uses their own student ID unless you set a number here.')
+                ->visible(fn (Get $get) => in_array($get('collection_method'), ['school_pay', 'sure_pay'], true)),
+            Textarea::make('notes')
+                ->placeholder('Internal notes')
+                ->rows(2),
         ];
     }
 
@@ -118,9 +264,13 @@ class FeeManagement extends Component implements HasForms, HasTable
     {
         $data['fee_type'] = trim((string) ($data['fee_type'] ?? ''));
         $data['term_label'] = trim((string) ($data['term_label'] ?? '')) ?: null;
-        $data['external_payment_system'] = $data['external_payment_system'] ?: null;
+        $data['collection_method'] = $data['collection_method'] ?: null;
+        $data['payment_instructions'] = trim((string) ($data['payment_instructions'] ?? '')) ?: null;
         $data['external_student_code'] = trim((string) ($data['external_student_code'] ?? '')) ?: null;
-        unset($data['term_id'], $data['payment_status'], $data['payment_date'], $data['receipt_number'], $data['payment_method']);
+        $data['external_payment_system'] = in_array($data['collection_method'], ['school_pay', 'sure_pay', 'other'], true)
+            ? $data['collection_method']
+            : null;
+        unset($data['term_id'], $data['payment_status'], $data['payment_date'], $data['receipt_number'], $data['payment_method'], $data['applies_to'], $data['class_room_ids'], $data['level']);
 
         if (! TenantScope::isSuperAdmin()) {
             $data['business_id'] = TenantScope::businessId();
@@ -155,6 +305,64 @@ class FeeManagement extends Component implements HasForms, HasTable
         return $data;
     }
 
+    /**
+     * @return array<int, Fee>
+     */
+    private function publishFees(array $data): array
+    {
+        $studentIds = $this->eligibleStudentIds($data);
+        if ($studentIds === []) {
+            throw ValidationException::withMessages([
+                'applies_to' => 'Select a student, class, or level with enrolled children.',
+            ]);
+        }
+
+        $created = [];
+        $skipped = 0;
+        foreach ($studentIds as $studentId) {
+            if ($this->feeAlreadyExists((int) $studentId, $data)) {
+                $skipped++;
+                continue;
+            }
+
+            $row = $this->normalizeCreateData(array_merge($data, ['student_id' => $studentId]));
+            if (empty($row['external_student_code'])) {
+                $row['external_student_code'] = Student::query()->find($studentId)?->student_id;
+            }
+            $fee = Fee::create($row);
+
+            try {
+                app(FeeInvoiceService::class)->generate($fee);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
+            try {
+                app(FeeParentNotificationService::class)->notifyCreated($fee);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
+            $created[] = $fee;
+        }
+
+        if ($created === []) {
+            throw ValidationException::withMessages([
+                'fee_type' => $skipped > 0
+                    ? 'Those bills already exist for this fee type and term.'
+                    : 'No bills were created.',
+            ]);
+        }
+
+        Notification::make()
+            ->title(count($created) === 1 ? 'Fee created successfully.' : count($created).' bills published.')
+            ->body($skipped > 0 ? $skipped.' existing bill'.($skipped === 1 ? '' : 's').' skipped.' : null)
+            ->success()
+            ->send();
+
+        return $created;
+    }
+
     public function stats(): array
     {
         $query = Fee::query()->whereNotNull('student_id')->whereNull('clinic_patient_id');
@@ -173,7 +381,7 @@ class FeeManagement extends Component implements HasForms, HasTable
     public function table(Table $table): Table
     {
         $query = Fee::query()
-            ->with(['student.parentGuardian', 'term', 'payments'])
+            ->with(['student.parentGuardian', 'student.classRoom', 'term', 'payments'])
             ->whereNotNull('student_id')
             ->whereNull('clinic_patient_id');
         TenantScope::apply($query);
@@ -230,8 +438,12 @@ class FeeManagement extends Component implements HasForms, HasTable
                         'danger' => 'overdue',
                         'secondary' => 'waived',
                     ]),
+                Tables\Columns\TextColumn::make('collection_method')
+                    ->label('Pay with')
+                    ->formatStateUsing(fn ($state, Fee $record) => $record->collectionMethodLabel())
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('payment_method')
-                    ->label('Method')
+                    ->label('Paid via')
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('receipt_number')
                     ->label('Receipt')
@@ -273,17 +485,36 @@ class FeeManagement extends Component implements HasForms, HasTable
                         'cash' => 'Cash',
                         'other' => 'Other / attached proof',
                     ]),
-                SelectFilter::make('external_payment_system')
-                    ->label('External system')
-                    ->options([
-                        'school_pay' => 'School Pay',
-                        'sure_pay' => 'Sure Pay',
-                        'other' => 'Other',
-                    ]),
+                SelectFilter::make('collection_method')
+                    ->label('Payment method')
+                    ->options(Fee::collectionMethodOptions()),
+                Filter::make('pending_receipts')
+                    ->label('Receipts awaiting confirmation')
+                    ->query(fn (Builder $query) => $query->whereHas(
+                        'payments',
+                        fn (Builder $inner) => $inner->where('status', 'pending_verification')
+                    )),
                 TrashedFilter::make(),
             ])
             ->actions([
                 $this->recordPaymentAction(),
+                Action::make('confirm_receipt')
+                    ->label('Confirm receipt')
+                    ->icon('heroicon-o-check-circle')
+                    ->color('success')
+                    ->visible(fn (Fee $record) => $record->payments->contains(
+                        fn ($payment) => $payment->status === 'pending_verification'
+                    ))
+                    ->requiresConfirmation()
+                    ->modalHeading('Confirm uploaded receipt')
+                    ->modalDescription('This marks the parent receipt as paid. The bill stays unpaid until you confirm.')
+                    ->action(function (Fee $record): void {
+                        $record->confirmPendingProofs();
+                        Notification::make()
+                            ->title('Receipt confirmed. The parent bill is updated.')
+                            ->success()
+                            ->send();
+                    }),
                 Action::make('view_proof')
                     ->label('Receipts')
                     ->icon('heroicon-o-photo')
@@ -293,7 +524,7 @@ class FeeManagement extends Component implements HasForms, HasTable
                     ->modalSubmitAction(false),
                 EditAction::make()
                     ->modalHeading('Edit Fee')
-                    ->form($this->feeFormSchema())
+                    ->form($this->feeFormSchema(false))
                     ->mutateFormDataUsing(fn (array $data, Fee $record): array => $this->normalizeEditData($data, $record))
                     ->successNotificationTitle('Fee updated successfully.'),
                 DeleteAction::make()
@@ -313,26 +544,11 @@ class FeeManagement extends Component implements HasForms, HasTable
                     ->label('Add Fee')
                     ->modalHeading('Add New Fee')
                     ->form($this->feeFormSchema())
-                    ->mutateFormDataUsing(fn (array $data): array => $this->normalizeCreateData($data))
+                    ->using(function (array $data): Fee {
+                        return $this->publishFees($data)[0];
+                    })
                     ->createAnother(false)
-                    ->after(function (Fee $record) {
-                        try {
-                            app(FeeInvoiceService::class)->generate($record);
-                        } catch (\Throwable $e) {
-                            report($e);
-                        }
-
-                        try {
-                            app(FeeParentNotificationService::class)->notifyCreated($record);
-                        } catch (\Throwable $e) {
-                            report($e);
-                        }
-
-                        Notification::make()
-                            ->title('Fee created successfully.')
-                            ->success()
-                            ->send();
-                    }),
+                    ->successNotification(null),
                 Tables\Actions\ActionGroup::make([
                     Action::make('csv_payments')
                         ->label('All payments · CSV')

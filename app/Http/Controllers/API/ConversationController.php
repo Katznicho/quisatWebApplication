@@ -51,7 +51,7 @@ class ConversationController extends Controller
             ])
             ->where('business_id', $businessId)
             ->whereHas('participants', function ($query) use ($linkedIds) {
-                $query->whereIn('user_id', $linkedIds);
+                $query->whereIn('user_id', $linkedIds)->where('is_active', true);
             });
 
         // Parents can see group chats they belong to, but 1:1 chats only with staff
@@ -181,11 +181,19 @@ class ConversationController extends Controller
         $perPage = $perPage > 0 ? min($perPage, 100) : 50;
 
         $messagesQuery = $conversation->messages()
-            ->with('sender:id,name,email,profile_photo_path');
+            ->with([
+                'sender:id,name,email,profile_photo_path',
+                'replyTo.sender:id,name,email,profile_photo_path',
+            ]);
 
         $pivot = $this->participantRecord($conversation, $user);
         if ($pivot && $pivot->cleared_at !== null) {
             $messagesQuery->where('messages.created_at', '>', $pivot->cleared_at);
+        }
+
+        $search = trim((string) $request->query('q', ''));
+        if ($search !== '') {
+            $messagesQuery->where('content', 'like', '%'.$search.'%');
         }
 
         $total = (clone $messagesQuery)->reorder()->count();
@@ -198,6 +206,7 @@ class ConversationController extends Controller
             ->values();
 
         $messageItems = $messages
+            ->reject(fn (Message $message) => $message->isHiddenFor((int) $user->id))
             ->map(fn (Message $message) => $this->transformMessage($message, $user))
             ->values()
             ->all();
@@ -246,7 +255,21 @@ class ConversationController extends Controller
             'content' => 'nullable|string|max:2000',
             'type' => 'nullable|string|in:text,image,video,file',
             'attachment' => 'nullable|file|max:51200',
+            'reply_to_id' => 'nullable|integer|exists:messages,id',
         ]);
+
+        if (! empty($validated['reply_to_id'])) {
+            $reply = Message::query()
+                ->where('conversation_id', $conversation->id)
+                ->whereKey($validated['reply_to_id'])
+                ->first();
+            if (! $reply) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'The message you are replying to was not found.',
+                ], 422);
+            }
+        }
 
         // Ensure either content or attachment is provided
         if (empty($validated['content']) && !$request->hasFile('attachment')) {
@@ -283,6 +306,7 @@ class ConversationController extends Controller
         DB::transaction(function () use ($conversation, $actor, &$message, $validated, $attachmentPath, $attachmentName, $attachmentSize) {
             $message = $conversation->messages()->create([
                 'sender_id' => $actor->id,
+                'reply_to_id' => $validated['reply_to_id'] ?? null,
                 'content' => $validated['content'] ?? '',
                 'type' => $validated['type'] ?? 'text',
                 'attachment_path' => $attachmentPath,
@@ -307,7 +331,10 @@ class ConversationController extends Controller
             ], 500);
         }
 
-        $message->load('sender:id,name,email,profile_photo_path');
+        $message->load([
+            'sender:id,name,email,profile_photo_path',
+            'replyTo.sender:id,name,email,profile_photo_path',
+        ]);
 
         $this->notifyNewMessage($conversation, $message, $actor);
 
@@ -344,6 +371,7 @@ class ConversationController extends Controller
                 'parent_emails.*' => 'email',
                 'type' => 'nullable|string|in:direct,group',
                 'title' => 'nullable|string|max:255',
+                'description' => 'nullable|string|max:1000',
                 'message_content' => 'nullable|string|max:2000',
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -471,6 +499,7 @@ class ConversationController extends Controller
             $conversation = Conversation::create([
                 'type' => $conversationType,
                 'title' => $validated['title'] ?? null,
+                'description' => $validated['description'] ?? null,
                 'business_id' => $businessId,
                 'created_by' => $user->id,
                 'last_message_at' => !empty($validated['message_content']) ? now() : null,
@@ -481,6 +510,7 @@ class ConversationController extends Controller
                 $conversation->users()->attach($participantId, [
                     'joined_at' => now(),
                     'is_active' => true,
+                    'is_admin' => $conversationType === 'group' && (int) $participantId === (int) $user->id,
                     'last_read_at' => $participantId === $user->id ? now() : null,
                 ]);
             }
@@ -638,10 +668,23 @@ class ConversationController extends Controller
             ], 404);
         }
 
+        $scope = $request->input('scope', 'everyone');
+
+        if ($scope === 'me') {
+            $hidden = $message->hidden_for ?? [];
+            $hidden[] = (int) $user->id;
+            $message->update(['hidden_for' => array_values(array_unique($hidden))]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Message deleted for you.',
+            ]);
+        }
+
         if ((int) $message->sender_id !== (int) $user->id) {
             return response()->json([
                 'success' => false,
-                'message' => 'You can only delete your own messages.',
+                'message' => 'You can only delete your own messages for everyone.',
             ], 403);
         }
 
@@ -654,6 +697,291 @@ class ConversationController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Message deleted.',
+        ]);
+    }
+
+    public function show(Request $request, Conversation $conversation)
+    {
+        [$user, $error] = $this->conversationUserOrError($request, $conversation);
+        if ($error) {
+            return $error;
+        }
+
+        $conversation->load(['users:id,name,email,profile_photo_path', 'latestMessage.sender:id,name,email,profile_photo_path']);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'conversation' => $this->transformConversation($conversation, $user, true),
+            ],
+        ]);
+    }
+
+    public function update(Request $request, Conversation $conversation)
+    {
+        [$user, $error] = $this->conversationUserOrError($request, $conversation);
+        if ($error) {
+            return $error;
+        }
+
+        if ($conversation->type !== 'group' || ! $this->participantIsAdmin($conversation, $user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only group admins can update this chat.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'title' => 'nullable|string|max:255',
+            'description' => 'nullable|string|max:1000',
+        ]);
+
+        $conversation->update(array_filter($validated, fn ($value) => $value !== null));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Group updated.',
+            'data' => [
+                'conversation' => $this->transformConversation($conversation->fresh(['users', 'latestMessage.sender']), $user, true),
+            ],
+        ]);
+    }
+
+    public function addMembers(Request $request, Conversation $conversation)
+    {
+        [$user, $error] = $this->conversationUserOrError($request, $conversation);
+        if ($error) {
+            return $error;
+        }
+
+        if ($conversation->type !== 'group' || ! $this->participantIsAdmin($conversation, $user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only group admins can add members.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'participant_ids' => 'nullable|array',
+            'participant_ids.*' => 'integer|exists:users,id',
+            'parent_emails' => 'nullable|array',
+            'parent_emails.*' => 'email',
+            'make_admin' => 'nullable|boolean',
+        ]);
+
+        $participantIds = $validated['participant_ids'] ?? [];
+        foreach ($validated['parent_emails'] ?? [] as $email) {
+            $resolved = $this->appendParentParticipant((string) $email, (int) $request->get('business_id'), $participantIds);
+            if ($resolved instanceof JsonResponse) {
+                return $resolved;
+            }
+        }
+
+        $makeAdmin = (bool) ($validated['make_admin'] ?? false);
+        foreach (array_unique($participantIds) as $participantId) {
+            $existing = $conversation->participants()->where('user_id', $participantId)->first();
+            if ($existing) {
+                $existing->update([
+                    'is_active' => true,
+                    'is_admin' => $makeAdmin ? true : $existing->is_admin,
+                ]);
+                continue;
+            }
+            $conversation->users()->attach($participantId, [
+                'joined_at' => now(),
+                'is_active' => true,
+                'is_admin' => $makeAdmin,
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Members added.',
+            'data' => [
+                'conversation' => $this->transformConversation($conversation->fresh(['users', 'latestMessage.sender']), $user, true),
+            ],
+        ]);
+    }
+
+    public function removeMember(Request $request, Conversation $conversation, User $user)
+    {
+        [$actor, $error] = $this->conversationUserOrError($request, $conversation);
+        if ($error) {
+            return $error;
+        }
+
+        if ($conversation->type !== 'group' || ! $this->participantIsAdmin($conversation, $actor)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only group admins can remove members.',
+            ], 403);
+        }
+
+        if ((int) $user->id === (int) $actor->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Leave the group instead of removing yourself.',
+            ], 422);
+        }
+
+        $conversation->participants()->where('user_id', $user->id)->update(['is_active' => false, 'is_admin' => false]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Member removed.',
+            'data' => [
+                'conversation' => $this->transformConversation($conversation->fresh(['users', 'latestMessage.sender']), $actor, true),
+            ],
+        ]);
+    }
+
+    public function leave(Request $request, Conversation $conversation)
+    {
+        [$user, $error] = $this->conversationUserOrError($request, $conversation);
+        if ($error) {
+            return $error;
+        }
+
+        $participant = $this->participantRecord($conversation, $user);
+        if ($participant) {
+            $wasAdmin = (bool) $participant->is_admin;
+            $participant->update(['is_active' => false, 'is_admin' => false]);
+            if ($wasAdmin && $conversation->type === 'group') {
+                $nextAdmin = $conversation->participants()
+                    ->where('is_active', true)
+                    ->where('user_id', '!=', $participant->user_id)
+                    ->first();
+                if ($nextAdmin && ! $nextAdmin->is_admin) {
+                    $nextAdmin->update(['is_admin' => true]);
+                }
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'You left the conversation.',
+        ]);
+    }
+
+    public function mute(Request $request, Conversation $conversation)
+    {
+        [$user, $error] = $this->conversationUserOrError($request, $conversation);
+        if ($error) {
+            return $error;
+        }
+
+        $participant = $this->participantRecord($conversation, $user);
+        if (! $participant) {
+            return response()->json(['success' => false, 'message' => 'Access denied.'], 403);
+        }
+
+        $muted = $request->boolean('muted', $participant->muted_at === null);
+        $participant->update(['muted_at' => $muted ? now() : null]);
+
+        return response()->json([
+            'success' => true,
+            'message' => $muted ? 'Chat muted.' : 'Chat unmuted.',
+            'data' => [
+                'muted' => $muted,
+                'conversation' => $this->transformConversation($conversation->fresh(['users', 'latestMessage.sender']), $user, true),
+            ],
+        ]);
+    }
+
+    public function updateMessage(Request $request, Conversation $conversation, Message $message)
+    {
+        [$user, $error] = $this->conversationUserOrError($request, $conversation, $message);
+        if ($error) {
+            return $error;
+        }
+
+        if ((int) $message->sender_id !== (int) $user->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You can only edit your own messages.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'content' => 'required|string|max:2000',
+        ]);
+
+        $message->update([
+            'content' => $validated['content'],
+            'edited_at' => now(),
+        ]);
+
+        $message->load(['sender:id,name,email,profile_photo_path', 'replyTo.sender:id,name,email,profile_photo_path']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Message updated.',
+            'data' => [
+                'message' => $this->transformMessage($message, $user),
+            ],
+        ]);
+    }
+
+    public function react(Request $request, Conversation $conversation, Message $message)
+    {
+        [$user, $error] = $this->conversationUserOrError($request, $conversation, $message);
+        if ($error) {
+            return $error;
+        }
+
+        $validated = $request->validate([
+            'emoji' => 'required|string|max:16',
+        ]);
+
+        $emoji = $validated['emoji'];
+        $reactions = $message->reactions ?? [];
+        $userIds = array_map('intval', $reactions[$emoji] ?? []);
+        if (in_array((int) $user->id, $userIds, true)) {
+            $userIds = array_values(array_filter($userIds, fn ($id) => $id !== (int) $user->id));
+        } else {
+            $userIds[] = (int) $user->id;
+        }
+        if ($userIds === []) {
+            unset($reactions[$emoji]);
+        } else {
+            $reactions[$emoji] = $userIds;
+        }
+        $message->update(['reactions' => $reactions]);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'message' => $this->transformMessage($message->fresh(['sender', 'replyTo.sender']), $user),
+            ],
+        ]);
+    }
+
+    public function pin(Request $request, Conversation $conversation, Message $message)
+    {
+        [$user, $error] = $this->conversationUserOrError($request, $conversation, $message);
+        if ($error) {
+            return $error;
+        }
+
+        if ($conversation->type === 'group' && ! $this->participantIsAdmin($conversation, $user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only group admins can pin messages.',
+            ], 403);
+        }
+
+        $pinned = $request->boolean('pinned', ! $message->is_pinned);
+        if ($pinned) {
+            $conversation->messages()->where('is_pinned', true)->update(['is_pinned' => false]);
+        }
+        $message->update(['is_pinned' => $pinned]);
+
+        return response()->json([
+            'success' => true,
+            'message' => $pinned ? 'Message pinned.' : 'Message unpinned.',
+            'data' => [
+                'message' => $this->transformMessage($message->fresh(['sender', 'replyTo.sender']), $user),
+            ],
         ]);
     }
 
@@ -741,7 +1069,7 @@ class ConversationController extends Controller
         return null;
     }
 
-    protected function transformConversation(Conversation $conversation, User $user): array
+    protected function transformConversation(Conversation $conversation, User $user, bool $detailed = false): array
     {
         $conversation->loadMissing(['users:id,name,email,profile_photo_path', 'latestMessage.sender:id,name,email,profile_photo_path']);
 
@@ -756,15 +1084,30 @@ class ConversationController extends Controller
         }
         $unreadCount = $unreadQuery->count();
 
+        $pinned = null;
+        if ($detailed) {
+            $pinned = $conversation->messages()
+                ->where('is_pinned', true)
+                ->with(['sender:id,name,email,profile_photo_path', 'replyTo.sender:id,name,email,profile_photo_path'])
+                ->latest('id')
+                ->first();
+        }
+
         return [
             'id' => $conversation->id,
             'uuid' => $conversation->uuid,
             'title' => $conversation->getDisplayName($user->id),
+            'description' => $conversation->description,
             'type' => $conversation->type,
+            'is_admin' => $this->participantIsAdmin($conversation, $user),
+            'muted' => $participant && $participant->muted_at !== null,
             'last_message' => $latestMessage ? $this->transformMessage($latestMessage, $user) : null,
+            'pinned_message' => $pinned ? $this->transformMessage($pinned, $user) : null,
             'unread_count' => $unreadCount,
             'last_message_at' => optional($conversation->last_message_at)->toIso8601String(),
-            'participants' => $conversation->users->map(function (User $participantUser) use ($user) {
+            'participants' => $conversation->users
+                ->filter(fn (User $participantUser) => ($participantUser->pivot->is_active ?? true) !== false)
+                ->map(function (User $participantUser) use ($user) {
                 // Check if participant is a parent by checking if their email exists in ParentGuardian table
                 // Use case-insensitive comparison and check both with and without business_id constraint
                 // to handle edge cases where business_id might not match exactly
@@ -785,6 +1128,8 @@ class ConversationController extends Controller
                     'email' => $participantUser->email,
                     'avatar_url' => $participantUser->profile_photo_url,
                     'is_self' => $participantUser->id === $user->id,
+                    'is_admin' => (bool) ($participantUser->pivot->is_admin ?? false)
+                        || (int) $conversation->created_by === (int) $participantUser->id,
                     'type' => $isParent ? 'parent' : 'staff',
                 ];
             })->values()->all(),
@@ -799,6 +1144,9 @@ class ConversationController extends Controller
             'type' => $message->type,
             'is_from_user' => in_array((int) $message->sender_id, $this->linkedUserIds($user), true),
             'is_read' => (bool) $message->is_read,
+            'is_pinned' => (bool) $message->is_pinned,
+            'edited_at' => optional($message->edited_at)->toIso8601String(),
+            'reactions' => $message->reactions ?? (object) [],
             'read_at' => optional($message->read_at)->toIso8601String(),
             'created_at' => optional($message->created_at)->toIso8601String(),
             'sender' => $message->relationLoaded('sender') && $message->sender ? [
@@ -806,6 +1154,11 @@ class ConversationController extends Controller
                 'name' => $message->sender->name,
                 'email' => $message->sender->email,
                 'avatar_url' => $message->sender->profile_photo_url,
+            ] : null,
+            'reply_to' => $message->relationLoaded('replyTo') && $message->replyTo ? [
+                'id' => $message->replyTo->id,
+                'content' => $message->replyTo->content,
+                'sender_name' => $message->replyTo->sender?->name,
             ] : null,
         ];
 
@@ -844,6 +1197,44 @@ class ConversationController extends Controller
         }
 
         return $this->linkedUserIdCache[$user->id] = array_values(array_unique($ids));
+    }
+
+    protected function conversationUserOrError(Request $request, Conversation $conversation, ?Message $message = null): array
+    {
+        $businessId = $request->get('business_id');
+        $authenticatedUser = $request->get('authenticated_user');
+        $user = $this->getUserForConversation($authenticatedUser, $businessId);
+        if (! $user) {
+            return [null, response()->json([
+                'success' => false,
+                'message' => 'Unable to find user account for conversations.',
+            ], 404)];
+        }
+
+        if ($this->deniesConversation($conversation, $user, $businessId)) {
+            return [null, response()->json([
+                'success' => false,
+                'message' => 'Access denied.',
+            ], 403)];
+        }
+
+        if ($message && (int) $message->conversation_id !== (int) $conversation->id) {
+            return [null, response()->json([
+                'success' => false,
+                'message' => 'Message not found in this conversation.',
+            ], 404)];
+        }
+
+        return [$user, null];
+    }
+
+    protected function participantIsAdmin(Conversation $conversation, User $user): bool
+    {
+        if ((int) $conversation->created_by === (int) $user->id) {
+            return true;
+        }
+
+        return (bool) $this->participantRecord($conversation, $user)?->is_admin;
     }
 
     protected function participantRecord(Conversation $conversation, User $user)
@@ -907,6 +1298,7 @@ class ConversationController extends Controller
     {
         return $conversation->participants()
             ->whereIn('user_id', $this->linkedUserIds($user))
+            ->where('is_active', true)
             ->exists();
     }
 

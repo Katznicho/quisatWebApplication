@@ -165,7 +165,7 @@ class ParentFeeController extends Controller
         }
 
         $validated = $request->validate([
-            'payment_method' => 'required|in:mtn_mobile_money,airtel_money,card,cash,other',
+            'payment_method' => 'required|in:mtn_mobile_money,airtel_money,card,cash,other,school_pay,sure_pay',
             'phone_number' => 'nullable|string|max:30',
             'amount' => 'nullable|numeric|min:1',
             'notes' => 'nullable|string|max:1000',
@@ -186,27 +186,45 @@ class ParentFeeController extends Controller
         }
 
         $method = $validated['payment_method'];
+        $configuredMethod = $record->collection_method ?: $record->external_payment_system;
 
-        if (in_array($method, ['cash', 'other'], true)) {
-            if ($method === 'other' && empty($validated['proof']['base64'])) {
+        if ($configuredMethod && $method !== $record->collectionMethod()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This bill can only be paid with '.$record->collectionMethodLabel().'.',
+            ], 422);
+        }
+
+        if (in_array($method, ['cash', 'other', 'school_pay', 'sure_pay'], true)) {
+            if ($record->payments()->where('status', 'pending_verification')->exists()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Attach a receipt photo when recording a payment made outside MarzPay.',
+                    'message' => 'Your receipt is already being verified. The school will confirm it before this bill is marked paid.',
+                    'data' => [
+                        'fee' => $this->transform($record),
+                    ],
+                ], 422);
+            }
+
+            if (empty($validated['proof']['base64'])) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Attach a receipt photo. Uploading a receipt does not confirm payment until the school verifies it.',
                 ], 422);
             }
 
             $proof = $this->storeProof($record, $validated['proof'] ?? null);
 
-            if ($method === 'other' && empty($proof['path'])) {
+            if (empty($proof['path'])) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Could not read the receipt photo. Try another image.',
                 ], 422);
             }
 
-            $record->applyCompletedPayment($payAmount, $method, [
+            $record->recordPendingProof($payAmount, $method, [
                 'parent_guardian_id' => $parent->id,
-                'notes' => $validated['notes'] ?? null,
+                'notes' => $validated['notes'] ?? 'Receipt uploaded for school verification. Payment is not confirmed yet.',
                 'proof_path' => $proof['path'] ?? null,
                 'proof_url' => $proof['url'] ?? null,
                 'proof_mime_type' => $proof['mime'] ?? null,
@@ -214,7 +232,7 @@ class ParentFeeController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => 'Payment recorded. Your receipt is available in Fees.',
+                'message' => 'Receipt submitted. This bill stays unpaid until the school confirms the payment.',
                 'payment_initiated' => false,
                 'data' => [
                     'fee' => $this->transform($record->fresh([
@@ -424,6 +442,14 @@ class ParentFeeController extends Controller
             'term_label' => $fee->displayTerm() ?: null,
             'external_payment_system' => $fee->external_payment_system,
             'external_student_code' => $fee->external_student_code,
+            'collection_method' => $fee->collectionMethod(),
+            'collection_method_label' => $fee->collectionMethodLabel(),
+            'payment_instructions' => $fee->payment_instructions,
+            'student_payment_number' => $fee->studentPaymentNumber(),
+            'requires_receipt' => in_array($fee->collectionMethod(), ['cash', 'other', 'school_pay', 'sure_pay'], true),
+            'pending_verification' => $fee->payments->contains(
+                fn ($payment) => $payment->status === 'pending_verification'
+            ),
             'is_payable' => $fee->isPayable(),
             'student' => $fee->student ? [
                 'id' => $fee->student->id,
@@ -451,6 +477,7 @@ class ParentFeeController extends Controller
                 'amount' => (float) $payment->amount,
                 'method' => $payment->method,
                 'method_label' => $payment->methodLabel(),
+                'status' => $payment->status,
                 'receipt_number' => $payment->receipt_number,
                 'proof_url' => $payment->proof_url,
                 'paid_at' => optional($payment->paid_at)->toIso8601String(),

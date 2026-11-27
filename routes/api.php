@@ -348,8 +348,17 @@ Route::prefix('v1')->middleware(['community.package', 'attendant.isolate'])->gro
             Route::prefix('conversations')->group(function () {
                 Route::get('/', [ConversationController::class, 'index']);
                 Route::post('/', [ConversationController::class, 'store']);
+                Route::get('{conversation}', [ConversationController::class, 'show']);
+                Route::patch('{conversation}', [ConversationController::class, 'update']);
+                Route::post('{conversation}/members', [ConversationController::class, 'addMembers']);
+                Route::delete('{conversation}/members/{user}', [ConversationController::class, 'removeMember']);
+                Route::post('{conversation}/leave', [ConversationController::class, 'leave']);
+                Route::post('{conversation}/mute', [ConversationController::class, 'mute']);
                 Route::get('{conversation}/messages', [ConversationController::class, 'messages']);
                 Route::post('{conversation}/messages', [ConversationController::class, 'storeMessage']);
+                Route::patch('{conversation}/messages/{message}', [ConversationController::class, 'updateMessage']);
+                Route::post('{conversation}/messages/{message}/react', [ConversationController::class, 'react']);
+                Route::post('{conversation}/messages/{message}/pin', [ConversationController::class, 'pin']);
                 Route::post('{conversation}/read', [ConversationController::class, 'markAsRead']);
                 Route::post('{conversation}/clear', [ConversationController::class, 'clear']);
                 Route::delete('{conversation}/messages/{message}', [ConversationController::class, 'destroyMessage']);

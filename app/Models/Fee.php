@@ -35,6 +35,8 @@ class Fee extends Model
         'term_label',
         'external_payment_system',
         'external_student_code',
+        'collection_method',
+        'payment_instructions',
     ];
 
     protected $casts = [
@@ -210,6 +212,64 @@ class Fee extends Model
             && ! in_array($this->payment_status, ['paid', 'waived'], true);
     }
 
+    public static function collectionMethodOptions(): array
+    {
+        return [
+            'mtn_mobile_money' => 'MarzPay · MTN',
+            'airtel_money' => 'MarzPay · Airtel',
+            'card' => 'MarzPay · Card',
+            'cash' => 'Cash',
+            'school_pay' => 'SchoolPay',
+            'sure_pay' => 'SurePay',
+            'other' => 'Other',
+        ];
+    }
+
+    public function collectionMethod(): string
+    {
+        return $this->collection_method
+            ?: $this->external_payment_system
+            ?: 'mtn_mobile_money';
+    }
+
+    public function collectionMethodLabel(): string
+    {
+        return self::collectionMethodOptions()[$this->collectionMethod()]
+            ?? ucfirst(str_replace('_', ' ', $this->collectionMethod()));
+    }
+
+    public function isExternalCollectionMethod(): bool
+    {
+        return in_array($this->collectionMethod(), ['school_pay', 'sure_pay', 'other'], true);
+    }
+
+    public function studentPaymentNumber(): ?string
+    {
+        if (filled($this->external_student_code)) {
+            return $this->external_student_code;
+        }
+
+        $this->loadMissing('student');
+
+        return $this->student?->student_id;
+    }
+
+    public function recordPendingProof(float $amount, string $method, array $meta = []): FeePayment
+    {
+        return $this->payments()->create([
+            'parent_guardian_id' => $meta['parent_guardian_id'] ?? $this->parentGuardianId(),
+            'amount' => $amount,
+            'method' => $method,
+            'status' => 'pending_verification',
+            'receipt_number' => null,
+            'proof_path' => $meta['proof_path'] ?? null,
+            'proof_url' => $meta['proof_url'] ?? null,
+            'proof_mime_type' => $meta['proof_mime_type'] ?? null,
+            'notes' => $meta['notes'] ?? 'Receipt uploaded for school verification. Payment is not confirmed yet.',
+            'paid_at' => null,
+        ]);
+    }
+
     public function marzPayAmount(): int
     {
         if ($this->marzPayChargeAmount !== null) {
@@ -253,6 +313,26 @@ class Fee extends Model
         $this->finalizeReceiptAndNotify();
 
         return $payment;
+    }
+
+    public function confirmPendingProofs(): void
+    {
+        $pending = $this->payments()->where('status', 'pending_verification')->get();
+
+        foreach ($pending as $payment) {
+            $payment->update([
+                'status' => 'completed',
+                'paid_at' => $payment->paid_at ?: now(),
+                'receipt_number' => $payment->receipt_number
+                    ?: ('FEE-'.$this->id.'-'.now()->format('YmdHis')),
+            ]);
+        }
+
+        $this->refreshTotalsFromPayments(
+            $pending->last()?->method,
+            $pending->last()?->fresh()?->receipt_number
+        );
+        $this->finalizeReceiptAndNotify();
     }
 
     public function refreshTotalsFromPayments(?string $latestMethod = null, ?string $receiptNumber = null): void

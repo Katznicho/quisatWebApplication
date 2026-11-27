@@ -88,6 +88,14 @@ class ConversationMessageNotificationService
                 continue;
             }
 
+            if (($participant->pivot->is_active ?? true) === false) {
+                continue;
+            }
+
+            if (! empty($participant->pivot->muted_at)) {
+                continue;
+            }
+
             $owners->push($participant);
 
             $email = strtolower(trim((string) $participant->email));

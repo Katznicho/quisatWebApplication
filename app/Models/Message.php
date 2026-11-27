@@ -14,6 +14,7 @@ class Message extends Model
         'uuid',
         'conversation_id',
         'sender_id',
+        'reply_to_id',
         'content',
         'type',
         'attachment_path',
@@ -21,11 +22,19 @@ class Message extends Model
         'attachment_size',
         'is_read',
         'read_at',
+        'edited_at',
+        'hidden_for',
+        'reactions',
+        'is_pinned',
     ];
 
     protected $casts = [
         'is_read' => 'boolean',
         'read_at' => 'datetime',
+        'edited_at' => 'datetime',
+        'hidden_for' => 'array',
+        'reactions' => 'array',
+        'is_pinned' => 'boolean',
     ];
 
     protected static function booted()
@@ -46,5 +55,15 @@ class Message extends Model
     public function sender()
     {
         return $this->belongsTo(User::class, 'sender_id');
+    }
+
+    public function replyTo()
+    {
+        return $this->belongsTo(self::class, 'reply_to_id');
+    }
+
+    public function isHiddenFor(int $userId): bool
+    {
+        return in_array($userId, $this->hidden_for ?? [], true);
     }
 }
