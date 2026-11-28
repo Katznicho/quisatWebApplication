@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class ConversationController extends Controller
@@ -180,11 +181,12 @@ class ConversationController extends Controller
         $perPage = (int) $request->query('per_page', 50);
         $perPage = $perPage > 0 ? min($perPage, 100) : 50;
 
-        $messagesQuery = $conversation->messages()
-            ->with([
-                'sender:id,name,email,profile_photo_path',
-                'replyTo.sender:id,name,email,profile_photo_path',
-            ]);
+        $messageWith = ['sender:id,name,email,profile_photo_path'];
+        if (Schema::hasColumn('messages', 'reply_to_id')) {
+            $messageWith[] = 'replyTo.sender:id,name,email,profile_photo_path';
+        }
+
+        $messagesQuery = $conversation->messages()->with($messageWith);
 
         $pivot = $this->participantRecord($conversation, $user);
         if ($pivot && $pivot->cleared_at !== null) {
@@ -304,16 +306,19 @@ class ConversationController extends Controller
         $actor = $this->actingParticipantUser($conversation, $user);
 
         DB::transaction(function () use ($conversation, $actor, &$message, $validated, $attachmentPath, $attachmentName, $attachmentSize) {
-            $message = $conversation->messages()->create([
+            $messagePayload = [
                 'sender_id' => $actor->id,
-                'reply_to_id' => $validated['reply_to_id'] ?? null,
                 'content' => $validated['content'] ?? '',
                 'type' => $validated['type'] ?? 'text',
                 'attachment_path' => $attachmentPath,
                 'attachment_name' => $attachmentName,
                 'attachment_size' => $attachmentSize,
                 'is_read' => false,
-            ]);
+            ];
+            if (Schema::hasColumn('messages', 'reply_to_id')) {
+                $messagePayload['reply_to_id'] = $validated['reply_to_id'] ?? null;
+            }
+            $message = $conversation->messages()->create($messagePayload);
 
             $conversation->update(['last_message_at' => now()]);
 
@@ -496,23 +501,30 @@ class ConversationController extends Controller
         // Create new conversation
         DB::beginTransaction();
         try {
-            $conversation = Conversation::create([
+            $conversationPayload = [
                 'type' => $conversationType,
                 'title' => $validated['title'] ?? null,
-                'description' => $validated['description'] ?? null,
                 'business_id' => $businessId,
                 'created_by' => $user->id,
                 'last_message_at' => !empty($validated['message_content']) ? now() : null,
-            ]);
+            ];
+            if (Schema::hasColumn('conversations', 'description')) {
+                $conversationPayload['description'] = $validated['description'] ?? null;
+            }
+
+            $conversation = Conversation::create($conversationPayload);
 
             // Add participants
             foreach ($participantIds as $participantId) {
-                $conversation->users()->attach($participantId, [
+                $pivot = [
                     'joined_at' => now(),
                     'is_active' => true,
-                    'is_admin' => $conversationType === 'group' && (int) $participantId === (int) $user->id,
                     'last_read_at' => $participantId === $user->id ? now() : null,
-                ]);
+                ];
+                if (Schema::hasColumn('conversation_participants', 'is_admin')) {
+                    $pivot['is_admin'] = $conversationType === 'group' && (int) $participantId === (int) $user->id;
+                }
+                $conversation->users()->attach($participantId, $pivot);
             }
 
             // Send initial message if provided
@@ -1085,10 +1097,14 @@ class ConversationController extends Controller
         $unreadCount = $unreadQuery->count();
 
         $pinned = null;
-        if ($detailed) {
+        if ($detailed && Schema::hasColumn('messages', 'is_pinned')) {
+            $pinnedWith = ['sender:id,name,email,profile_photo_path'];
+            if (Schema::hasColumn('messages', 'reply_to_id')) {
+                $pinnedWith[] = 'replyTo.sender:id,name,email,profile_photo_path';
+            }
             $pinned = $conversation->messages()
                 ->where('is_pinned', true)
-                ->with(['sender:id,name,email,profile_photo_path', 'replyTo.sender:id,name,email,profile_photo_path'])
+                ->with($pinnedWith)
                 ->latest('id')
                 ->first();
         }
@@ -1107,7 +1123,7 @@ class ConversationController extends Controller
             'last_message_at' => optional($conversation->last_message_at)->toIso8601String(),
             'participants' => $conversation->users
                 ->filter(fn (User $participantUser) => ($participantUser->pivot->is_active ?? true) !== false)
-                ->map(function (User $participantUser) use ($user) {
+                ->map(function (User $participantUser) use ($user, $conversation) {
                 // Check if participant is a parent by checking if their email exists in ParentGuardian table
                 // Use case-insensitive comparison and check both with and without business_id constraint
                 // to handle edge cases where business_id might not match exactly

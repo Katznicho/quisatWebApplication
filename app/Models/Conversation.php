@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class Conversation extends Model
@@ -48,8 +49,16 @@ class Conversation extends Model
 
     public function users()
     {
+        $pivot = ['joined_at', 'last_read_at', 'cleared_at', 'is_active'];
+        if (Schema::hasColumn('conversation_participants', 'is_admin')) {
+            $pivot[] = 'is_admin';
+        }
+        if (Schema::hasColumn('conversation_participants', 'muted_at')) {
+            $pivot[] = 'muted_at';
+        }
+
         return $this->belongsToMany(User::class, 'conversation_participants')
-                    ->withPivot(['joined_at', 'last_read_at', 'cleared_at', 'is_active', 'is_admin', 'muted_at'])
+                    ->withPivot($pivot)
                     ->withTimestamps();
     }
 
