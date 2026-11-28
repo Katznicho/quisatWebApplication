@@ -30,6 +30,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if (! $this->app->runningInConsole()) {
+            $host = request()->getHost();
+            if (in_array($host, ['app.quisat.com', 'www.app.quisat.com', 'quisat.com', 'www.quisat.com'], true)) {
+                config([
+                    'app.debug' => false,
+                    'app.env' => 'production',
+                ]);
+                $this->app['env'] = 'production';
+            }
+        }
+
         if (! $this->app->environment(['local', 'testing'])) {
             URL::forceScheme('https');
         }

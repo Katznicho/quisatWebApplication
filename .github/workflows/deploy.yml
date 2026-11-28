@@ -98,6 +98,8 @@ jobs:
 
             # Verify artisan exists before running commands
             if [ -f "artisan" ]; then
+              php scripts/set-production-env.php || echo "Failed to set production env flags"
+
               # Debug: List available migrations
               echo "Listing migrations:"
               ls -la database/migrations
@@ -127,6 +129,7 @@ jobs:
               php artisan optimize:clear
               php artisan config:clear
               php artisan cache:clear
+              php artisan config:cache
               php artisan route:clear
               php artisan route:cache
               php artisan view:clear

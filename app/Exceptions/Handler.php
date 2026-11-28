@@ -4,6 +4,7 @@ namespace App\Exceptions;
 
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Throwable;
 
 class Handler extends ExceptionHandler
@@ -26,6 +27,22 @@ class Handler extends ExceptionHandler
     {
         $this->reportable(function (Throwable $e) {
             //
+        });
+
+        $this->renderable(function (TransportExceptionInterface $e, $request) {
+            report($e);
+
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unable to send email right now. Please try again shortly.',
+                ], 503);
+            }
+
+            return response(
+                'Unable to send email right now. Please try again shortly.',
+                503
+            );
         });
 
         $this->renderable(function (MethodNotAllowedHttpException $e, $request) {
