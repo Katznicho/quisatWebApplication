@@ -815,7 +815,7 @@ class ConversationController extends Controller
         ]);
     }
 
-    public function removeMember(Request $request, Conversation $conversation, User $user)
+    public function removeMember(Request $request, Conversation $conversation, int $member)
     {
         [$actor, $error] = $this->conversationUserOrError($request, $conversation);
         if ($error) {
@@ -829,14 +829,24 @@ class ConversationController extends Controller
             ], 403);
         }
 
-        if ((int) $user->id === (int) $actor->id) {
+        if ((int) $member === (int) $actor->id) {
             return response()->json([
                 'success' => false,
                 'message' => 'Leave the group instead of removing yourself.',
             ], 422);
         }
 
-        $conversation->participants()->where('user_id', $user->id)->update(['is_active' => false, 'is_admin' => false]);
+        $removed = $conversation->participants()->where('user_id', $member)->update([
+            'is_active' => false,
+            'is_admin' => false,
+        ]);
+
+        if ($removed === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'That member is not in this group.',
+            ], 404);
+        }
 
         return response()->json([
             'success' => true,
