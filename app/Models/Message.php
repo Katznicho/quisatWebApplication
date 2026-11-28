@@ -64,6 +64,8 @@ class Message extends Model
 
     public function isHiddenFor(int $userId): bool
     {
-        return in_array($userId, $this->hidden_for ?? [], true);
+        $hidden = array_map('intval', $this->hidden_for ?? []);
+
+        return in_array($userId, $hidden, true);
     }
 }

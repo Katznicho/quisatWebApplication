@@ -8,13 +8,14 @@ use App\Models\Message;
 use App\Models\User;
 use App\Models\ParentGuardian;
 use App\Services\ConversationMessageNotificationService;
+use App\Support\ChatSchema;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class ConversationController extends Controller
 {
@@ -41,6 +42,7 @@ class ConversationController extends Controller
         $perPage = (int) $request->query('per_page', 25);
         $perPage = $perPage > 0 ? min($perPage, 100) : 25;
 
+        try {
         $linkedIds = $this->linkedUserIds($user);
 
         $conversationsQuery = Conversation::query()
@@ -77,14 +79,23 @@ class ConversationController extends Controller
             ->paginate($perPage);
 
         $conversations->getCollection()->transform(function (Conversation $conversation) use ($user) {
-            return $this->transformConversation($conversation, $user);
+            try {
+                return $this->transformConversation($conversation, $user);
+            } catch (Throwable $e) {
+                Log::error('Failed to transform conversation', [
+                    'conversation_id' => $conversation->id,
+                    'message' => $e->getMessage(),
+                ]);
+
+                return null;
+            }
         });
 
         return response()->json([
             'success' => true,
             'message' => 'Conversations fetched successfully.',
             'data' => [
-                'conversations' => $conversations->items(),
+                'conversations' => array_values(array_filter($conversations->items())),
                 'pagination' => [
                     'current_page' => $conversations->currentPage(),
                     'per_page' => $conversations->perPage(),
@@ -94,6 +105,14 @@ class ConversationController extends Controller
                 ],
             ],
         ]);
+        } catch (Throwable $e) {
+            Log::error('Failed to load conversations', ['message' => $e->getMessage()]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to load conversations. Please try again.',
+            ], 500);
+        }
     }
 
     /**
@@ -181,15 +200,11 @@ class ConversationController extends Controller
         $perPage = (int) $request->query('per_page', 50);
         $perPage = $perPage > 0 ? min($perPage, 100) : 50;
 
-        $messageWith = ['sender:id,name,email,profile_photo_path'];
-        if (Schema::hasColumn('messages', 'reply_to_id')) {
-            $messageWith[] = 'replyTo.sender:id,name,email,profile_photo_path';
-        }
-
-        $messagesQuery = $conversation->messages()->with($messageWith);
+        try {
+        $messagesQuery = $conversation->messages()->with($this->messageRelations());
 
         $pivot = $this->participantRecord($conversation, $user);
-        if ($pivot && $pivot->cleared_at !== null) {
+        if ($pivot && ChatSchema::has('conversation_participants', 'cleared_at') && $pivot->cleared_at !== null) {
             $messagesQuery->where('messages.created_at', '>', $pivot->cleared_at);
         }
 
@@ -230,6 +245,17 @@ class ConversationController extends Controller
                 ],
             ],
         ]);
+        } catch (Throwable $e) {
+            Log::error('Failed to load conversation messages', [
+                'conversation_id' => $conversation->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to load messages. Please try again.',
+            ], 500);
+        }
     }
 
     public function storeMessage(Request $request, Conversation $conversation)
@@ -305,6 +331,7 @@ class ConversationController extends Controller
 
         $actor = $this->actingParticipantUser($conversation, $user);
 
+        try {
         DB::transaction(function () use ($conversation, $actor, &$message, $validated, $attachmentPath, $attachmentName, $attachmentSize) {
             $messagePayload = [
                 'sender_id' => $actor->id,
@@ -315,7 +342,7 @@ class ConversationController extends Controller
                 'attachment_size' => $attachmentSize,
                 'is_read' => false,
             ];
-            if (Schema::hasColumn('messages', 'reply_to_id')) {
+            if (ChatSchema::has('messages', 'reply_to_id')) {
                 $messagePayload['reply_to_id'] = $validated['reply_to_id'] ?? null;
             }
             $message = $conversation->messages()->create($messagePayload);
@@ -336,10 +363,7 @@ class ConversationController extends Controller
             ], 500);
         }
 
-        $message->load([
-            'sender:id,name,email,profile_photo_path',
-            'replyTo.sender:id,name,email,profile_photo_path',
-        ]);
+        $message->load($this->messageRelations());
 
         $this->notifyNewMessage($conversation, $message, $actor);
 
@@ -351,6 +375,17 @@ class ConversationController extends Controller
                 'conversation' => $this->transformConversation($conversation->fresh(['latestMessage.sender', 'users']), $user),
             ],
         ], 201);
+        } catch (Throwable $e) {
+            Log::error('Failed to send conversation message', [
+                'conversation_id' => $conversation->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to send that message. Please try again.',
+            ], 500);
+        }
     }
 
     public function store(Request $request)
@@ -392,10 +427,10 @@ class ConversationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'An error occurred while creating the conversation.',
-                'error' => $e->getMessage(),
             ], 500);
         }
 
+        try {
         $participantIds = $validated['participant_ids'] ?? [];
 
         $parentEmails = $validated['parent_emails'] ?? [];
@@ -508,7 +543,7 @@ class ConversationController extends Controller
                 'created_by' => $user->id,
                 'last_message_at' => !empty($validated['message_content']) ? now() : null,
             ];
-            if (Schema::hasColumn('conversations', 'description')) {
+            if (ChatSchema::has('conversations', 'description')) {
                 $conversationPayload['description'] = $validated['description'] ?? null;
             }
 
@@ -521,7 +556,7 @@ class ConversationController extends Controller
                     'is_active' => true,
                     'last_read_at' => $participantId === $user->id ? now() : null,
                 ];
-                if (Schema::hasColumn('conversation_participants', 'is_admin')) {
+                if (ChatSchema::has('conversation_participants', 'is_admin')) {
                     $pivot['is_admin'] = $conversationType === 'group' && (int) $participantId === (int) $user->id;
                 }
                 $conversation->users()->attach($participantId, $pivot);
@@ -571,7 +606,6 @@ class ConversationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to create conversation due to a database error. Please try again.',
-                'error' => config('app.debug') ? $e->getMessage() : 'Database error',
             ], 500);
         } catch (\Exception $e) {
             DB::rollBack();
@@ -585,7 +619,16 @@ class ConversationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Failed to create conversation. Please try again.',
-                'error' => config('app.debug') ? $e->getMessage() : 'An unexpected error occurred',
+            ], 500);
+        }
+        } catch (Throwable $e) {
+            Log::error('Failed to create conversation: '.$e->getMessage(), [
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to create conversation. Please try again.',
             ], 500);
         }
     }
@@ -643,6 +686,13 @@ class ConversationController extends Controller
             ], 403);
         }
 
+        if (! ChatSchema::has('conversation_participants', 'cleared_at')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to clear this chat right now.',
+            ], 422);
+        }
+
         $conversation->participants()
             ->whereIn('user_id', $this->linkedUserIds($user))
             ->update(['cleared_at' => now()]);
@@ -683,7 +733,13 @@ class ConversationController extends Controller
         $scope = $request->input('scope', 'everyone');
 
         if ($scope === 'me') {
-            $hidden = $message->hidden_for ?? [];
+            if (! ChatSchema::has('messages', 'hidden_for')) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Message deleted for you.',
+                ]);
+            }
+            $hidden = array_map('intval', $message->hidden_for ?? []);
             $hidden[] = (int) $user->id;
             $message->update(['hidden_for' => array_values(array_unique($hidden))]);
 
@@ -719,14 +775,26 @@ class ConversationController extends Controller
             return $error;
         }
 
-        $conversation->load(['users:id,name,email,profile_photo_path', 'latestMessage.sender:id,name,email,profile_photo_path']);
+        try {
+            $conversation->load(['users:id,name,email,profile_photo_path', 'latestMessage.sender:id,name,email,profile_photo_path']);
 
-        return response()->json([
-            'success' => true,
-            'data' => [
-                'conversation' => $this->transformConversation($conversation, $user, true),
-            ],
-        ]);
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'conversation' => $this->transformConversation($conversation, $user, true),
+                ],
+            ]);
+        } catch (Throwable $e) {
+            Log::error('Failed to load conversation', [
+                'conversation_id' => $conversation->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to load this conversation. Please try again.',
+            ], 500);
+        }
     }
 
     public function update(Request $request, Conversation $conversation)
@@ -748,7 +816,13 @@ class ConversationController extends Controller
             'description' => 'nullable|string|max:1000',
         ]);
 
-        $conversation->update(array_filter($validated, fn ($value) => $value !== null));
+        $payload = array_filter($validated, fn ($value) => $value !== null);
+        if (! ChatSchema::has('conversations', 'description')) {
+            unset($payload['description']);
+        }
+        if ($payload !== []) {
+            $conversation->update($payload);
+        }
 
         return response()->json([
             'success' => true,
@@ -789,21 +863,29 @@ class ConversationController extends Controller
             }
         }
 
+        $participantIds = array_values(array_unique(array_filter($participantIds)));
+        if ($participantIds === []) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Select at least one person to add.',
+            ], 422);
+        }
+
         $makeAdmin = (bool) ($validated['make_admin'] ?? false);
-        foreach (array_unique($participantIds) as $participantId) {
+        foreach ($participantIds as $participantId) {
             $existing = $conversation->participants()->where('user_id', $participantId)->first();
             if ($existing) {
-                $existing->update([
+                $existing->update($this->participantWrite([
                     'is_active' => true,
-                    'is_admin' => $makeAdmin ? true : $existing->is_admin,
-                ]);
+                    'is_admin' => $makeAdmin ? true : (bool) $existing->is_admin,
+                ]));
                 continue;
             }
-            $conversation->users()->attach($participantId, [
+            $conversation->users()->attach($participantId, $this->participantWrite([
                 'joined_at' => now(),
                 'is_active' => true,
                 'is_admin' => $makeAdmin,
-            ]);
+            ]));
         }
 
         return response()->json([
@@ -836,10 +918,12 @@ class ConversationController extends Controller
             ], 422);
         }
 
-        $removed = $conversation->participants()->where('user_id', $member)->update([
-            'is_active' => false,
-            'is_admin' => false,
-        ]);
+        $removed = $conversation->participants()->where('user_id', $member)->update(
+            $this->participantWrite([
+                'is_active' => false,
+                'is_admin' => false,
+            ])
+        );
 
         if ($removed === 0) {
             return response()->json([
@@ -867,14 +951,17 @@ class ConversationController extends Controller
         $participant = $this->participantRecord($conversation, $user);
         if ($participant) {
             $wasAdmin = (bool) $participant->is_admin;
-            $participant->update(['is_active' => false, 'is_admin' => false]);
+            $participant->update($this->participantWrite([
+                'is_active' => false,
+                'is_admin' => false,
+            ]));
             if ($wasAdmin && $conversation->type === 'group') {
                 $nextAdmin = $conversation->participants()
                     ->where('is_active', true)
                     ->where('user_id', '!=', $participant->user_id)
                     ->first();
                 if ($nextAdmin && ! $nextAdmin->is_admin) {
-                    $nextAdmin->update(['is_admin' => true]);
+                    $nextAdmin->update($this->participantWrite(['is_admin' => true]));
                 }
             }
         }
@@ -895,6 +982,13 @@ class ConversationController extends Controller
         $participant = $this->participantRecord($conversation, $user);
         if (! $participant) {
             return response()->json(['success' => false, 'message' => 'Access denied.'], 403);
+        }
+
+        if (! ChatSchema::has('conversation_participants', 'muted_at')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Mute is not available yet.',
+            ], 422);
         }
 
         $muted = $request->boolean('muted', $participant->muted_at === null);
@@ -928,12 +1022,13 @@ class ConversationController extends Controller
             'content' => 'required|string|max:2000',
         ]);
 
-        $message->update([
-            'content' => $validated['content'],
-            'edited_at' => now(),
-        ]);
+        $edit = ['content' => $validated['content']];
+        if (ChatSchema::has('messages', 'edited_at')) {
+            $edit['edited_at'] = now();
+        }
+        $message->update($edit);
 
-        $message->load(['sender:id,name,email,profile_photo_path', 'replyTo.sender:id,name,email,profile_photo_path']);
+        $message->load($this->messageRelations());
 
         return response()->json([
             'success' => true,
@@ -955,6 +1050,13 @@ class ConversationController extends Controller
             'emoji' => 'required|string|max:16',
         ]);
 
+        if (! ChatSchema::has('messages', 'reactions')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Reactions are not available yet.',
+            ], 422);
+        }
+
         $emoji = $validated['emoji'];
         $reactions = $message->reactions ?? [];
         $userIds = array_map('intval', $reactions[$emoji] ?? []);
@@ -973,7 +1075,7 @@ class ConversationController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'message' => $this->transformMessage($message->fresh(['sender', 'replyTo.sender']), $user),
+                'message' => $this->transformMessage($message->fresh($this->messageRelations()), $user),
             ],
         ]);
     }
@@ -992,6 +1094,13 @@ class ConversationController extends Controller
             ], 403);
         }
 
+        if (! ChatSchema::has('messages', 'is_pinned')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pinning is not available yet.',
+            ], 422);
+        }
+
         $pinned = $request->boolean('pinned', ! $message->is_pinned);
         if ($pinned) {
             $conversation->messages()->where('is_pinned', true)->update(['is_pinned' => false]);
@@ -1002,7 +1111,7 @@ class ConversationController extends Controller
             'success' => true,
             'message' => $pinned ? 'Message pinned.' : 'Message unpinned.',
             'data' => [
-                'message' => $this->transformMessage($message->fresh(['sender', 'replyTo.sender']), $user),
+                'message' => $this->transformMessage($message->fresh($this->messageRelations()), $user),
             ],
         ]);
     }
@@ -1081,7 +1190,6 @@ class ConversationController extends Controller
                 return response()->json([
                     'success' => false,
                     'message' => 'Unable to create user account for parent.',
-                    'error' => $e->getMessage(),
                 ], 500);
             }
         }
@@ -1101,20 +1209,16 @@ class ConversationController extends Controller
         $unreadQuery = $conversation->messages()
             ->whereNotIn('sender_id', $linkedIds)
             ->where('is_read', false);
-        if ($participant && $participant->cleared_at) {
+        if ($participant && ChatSchema::has('conversation_participants', 'cleared_at') && $participant->cleared_at) {
             $unreadQuery->where('messages.created_at', '>', $participant->cleared_at);
         }
         $unreadCount = $unreadQuery->count();
 
         $pinned = null;
-        if ($detailed && Schema::hasColumn('messages', 'is_pinned')) {
-            $pinnedWith = ['sender:id,name,email,profile_photo_path'];
-            if (Schema::hasColumn('messages', 'reply_to_id')) {
-                $pinnedWith[] = 'replyTo.sender:id,name,email,profile_photo_path';
-            }
+        if ($detailed && ChatSchema::has('messages', 'is_pinned')) {
             $pinned = $conversation->messages()
                 ->where('is_pinned', true)
-                ->with($pinnedWith)
+                ->with($this->messageRelations())
                 ->latest('id')
                 ->first();
         }
@@ -1126,7 +1230,7 @@ class ConversationController extends Controller
             'description' => $conversation->description,
             'type' => $conversation->type,
             'is_admin' => $this->participantIsAdmin($conversation, $user),
-            'muted' => $participant && $participant->muted_at !== null,
+            'muted' => ChatSchema::has('conversation_participants', 'muted_at') && $participant && $participant->muted_at !== null,
             'last_message' => $latestMessage ? $this->transformMessage($latestMessage, $user) : null,
             'pinned_message' => $pinned ? $this->transformMessage($pinned, $user) : null,
             'unread_count' => $unreadCount,
@@ -1252,6 +1356,36 @@ class ConversationController extends Controller
         }
 
         return [$user, null];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function messageRelations(): array
+    {
+        $with = ['sender:id,name,email,profile_photo_path'];
+        if (ChatSchema::has('messages', 'reply_to_id')) {
+            $with[] = 'replyTo.sender:id,name,email,profile_photo_path';
+        }
+
+        return $with;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function participantWrite(array $data): array
+    {
+        $allowed = ['joined_at', 'last_read_at', 'cleared_at', 'is_active'];
+        $out = [];
+        foreach ($data as $key => $value) {
+            if (in_array($key, $allowed, true) || ChatSchema::has('conversation_participants', $key)) {
+                $out[$key] = $value;
+            }
+        }
+
+        return $out;
     }
 
     protected function participantIsAdmin(Conversation $conversation, User $user): bool
