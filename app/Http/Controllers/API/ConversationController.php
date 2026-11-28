@@ -897,7 +897,7 @@ class ConversationController extends Controller
         ]);
     }
 
-    public function removeMember(Request $request, Conversation $conversation, int $member)
+    public function removeMember(Request $request, Conversation $conversation, string $member)
     {
         [$actor, $error] = $this->conversationUserOrError($request, $conversation);
         if ($error) {
@@ -911,19 +911,20 @@ class ConversationController extends Controller
             ], 403);
         }
 
-        if ((int) $member === (int) $actor->id) {
+        $memberIds = $this->resolveMemberUserIds($member);
+        $memberIds = array_values(array_filter(
+            $memberIds,
+            fn ($id) => (int) $id !== (int) $actor->id
+        ));
+
+        if ($memberIds === []) {
             return response()->json([
                 'success' => false,
                 'message' => 'Leave the group instead of removing yourself.',
             ], 422);
         }
 
-        $removed = $conversation->participants()->where('user_id', $member)->update(
-            $this->participantWrite([
-                'is_active' => false,
-                'is_admin' => false,
-            ])
-        );
+        $removed = $conversation->participants()->whereIn('user_id', $memberIds)->delete();
 
         if ($removed === 0) {
             return response()->json([
@@ -932,11 +933,18 @@ class ConversationController extends Controller
             ], 404);
         }
 
+        $conversation->unsetRelation('users');
+        $conversation->unsetRelation('participants');
+
         return response()->json([
             'success' => true,
             'message' => 'Member removed.',
             'data' => [
-                'conversation' => $this->transformConversation($conversation->fresh(['users', 'latestMessage.sender']), $actor, true),
+                'conversation' => $this->transformConversation(
+                    $conversation->fresh(['users', 'latestMessage.sender']),
+                    $actor,
+                    true
+                ),
             ],
         ]);
     }
@@ -951,14 +959,12 @@ class ConversationController extends Controller
         $participant = $this->participantRecord($conversation, $user);
         if ($participant) {
             $wasAdmin = (bool) $participant->is_admin;
-            $participant->update($this->participantWrite([
-                'is_active' => false,
-                'is_admin' => false,
-            ]));
+            $leftUserId = (int) $participant->user_id;
+            $conversation->participants()->whereIn('user_id', $this->linkedUserIds($user))->delete();
             if ($wasAdmin && $conversation->type === 'group') {
                 $nextAdmin = $conversation->participants()
                     ->where('is_active', true)
-                    ->where('user_id', '!=', $participant->user_id)
+                    ->where('user_id', '!=', $leftUserId)
                     ->first();
                 if ($nextAdmin && ! $nextAdmin->is_admin) {
                     $nextAdmin->update($this->participantWrite(['is_admin' => true]));
@@ -1236,7 +1242,7 @@ class ConversationController extends Controller
             'unread_count' => $unreadCount,
             'last_message_at' => optional($conversation->last_message_at)->toIso8601String(),
             'participants' => $conversation->users
-                ->filter(fn (User $participantUser) => ($participantUser->pivot->is_active ?? true) !== false)
+                ->filter(fn (User $participantUser) => $this->pivotFlagOn($participantUser->pivot->is_active ?? true))
                 ->map(function (User $participantUser) use ($user, $conversation) {
                 // Check if participant is a parent by checking if their email exists in ParentGuardian table
                 // Use case-insensitive comparison and check both with and without business_id constraint
@@ -1386,6 +1392,32 @@ class ConversationController extends Controller
         }
 
         return $out;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    protected function resolveMemberUserIds(string $member): array
+    {
+        $member = trim($member);
+        if ($member === '') {
+            return [];
+        }
+
+        $user = ctype_digit($member)
+            ? User::query()->find((int) $member)
+            : User::query()->where('uuid', $member)->first();
+
+        if (! $user) {
+            return ctype_digit($member) ? [(int) $member] : [];
+        }
+
+        return $this->linkedUserIds($user);
+    }
+
+    protected function pivotFlagOn(mixed $value): bool
+    {
+        return (int) ($value ?? 1) === 1;
     }
 
     protected function participantIsAdmin(Conversation $conversation, User $user): bool
