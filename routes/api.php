@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\API\AcademicCalendarController;
 use App\Http\Controllers\API\AnnouncementController;
+use App\Http\Controllers\API\AppVersionController;
 use App\Http\Controllers\API\AssignmentSubmissionController;
 use App\Http\Controllers\API\AttendanceController;
 use App\Http\Controllers\API\AuthController;
@@ -128,6 +129,9 @@ Route::prefix('v1')->middleware(['community.package', 'attendant.isolate'])->gro
         });
 
         Route::get('countries', [PublicCountryController::class, 'index']);
+
+        // Mobile force-update policy (public so outdated builds are blocked before login)
+        Route::get('app/version', [AppVersionController::class, 'show']);
 
         // Kids Events
         Route::get('kids-events', [PublicKidsEventsController::class, 'index']);

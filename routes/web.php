@@ -159,6 +159,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::get('document-types', [DocumentTypeController::class, 'index'])->name('document-types.index');
         Route::get('marzpay/settings', [\App\Http\Controllers\MarzPaySettingsController::class, 'edit'])->name('marzpay.settings.edit');
         Route::put('marzpay/settings', [\App\Http\Controllers\MarzPaySettingsController::class, 'update'])->name('marzpay.settings.update');
+        Route::get('mobile-app/settings', [\App\Http\Controllers\MobileAppSettingsController::class, 'edit'])->name('mobile-app.settings.edit');
+        Route::put('mobile-app/settings', [\App\Http\Controllers\MobileAppSettingsController::class, 'update'])->name('mobile-app.settings.update');
         Route::get('marzpay/transactions', [\App\Http\Controllers\MarzPayTransactionController::class, 'index'])->name('marzpay.transactions.index');
         Route::get('marzsms', [\App\Http\Controllers\MarzSmsController::class, 'index'])->name('marzsms.index');
         Route::put('marzsms/settings', [\App\Http\Controllers\MarzSmsController::class, 'updateSettings'])->name('marzsms.settings.update');

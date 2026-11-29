@@ -747,6 +747,9 @@
                                 <li><a href="{{ route('marzpay.settings.edit') }}"
                                         class="block text-sm text-gray-700 hover:text-blue-700 py-1.5">MarzPay Settings</a>
                                 </li>
+                                <li><a href="{{ route('mobile-app.settings.edit') }}"
+                                        class="block text-sm text-gray-700 hover:text-blue-700 py-1.5">Mobile App Versions</a>
+                                </li>
                                 <li><a href="{{ route('marzpay.transactions.index') }}"
                                         class="block text-sm text-gray-700 hover:text-blue-700 py-1.5">Mobile Money Transactions</a>
                                 </li>
