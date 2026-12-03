@@ -1,0 +1,10 @@
+# Public disk (images, uploads). Parent storage/.htaccess denies the private tree.
+<IfModule mod_authz_core.c>
+  Require all granted
+  <FilesMatch "\.(?i:php[0-9]?|phtml|phar|cgi|pl|py|sh|shtml)$">
+    Require all denied
+  </FilesMatch>
+</IfModule>
+<IfModule mod_php.c>
+  php_flag engine off
+</IfModule>
