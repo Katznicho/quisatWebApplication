@@ -325,9 +325,21 @@ class MarzPayService
             ];
         }
 
-        $status = data_get($body, 'transaction.status');
+        $rawStatus = data_get($body, 'transaction.status')
+            ?? data_get($body, 'data.transaction.status');
+        // Flat callbacks use status for the payment; the envelope uses success/error.
+        if ($rawStatus === null && isset($body['status']) && ! in_array(strtolower((string) $body['status']), ['success', 'error'], true)) {
+            $rawStatus = $body['status'];
+        }
 
-        if (! $status) {
+        $status = strtolower(trim((string) $rawStatus));
+        $status = match ($status) {
+            'successful', 'success', 'paid', 'succeeded', 'approved', 'settled', 'sandbox' => 'completed',
+            'canceled' => 'cancelled',
+            default => $status,
+        };
+
+        if ($status === '') {
             return [
                 'success' => false,
                 'message' => 'MarzPay did not return a transaction status.',

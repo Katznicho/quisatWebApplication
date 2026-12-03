@@ -25,10 +25,7 @@ class MarzPayWebhookController extends Controller
 
     public function handleWebhook(Request $request, MarzPayPayableResolver $resolver)
     {
-        $payload = $request->all();
-        if (! data_get($payload, 'transaction.reference') && is_array($payload['data'] ?? null)) {
-            $payload = array_merge($payload, $payload['data']);
-        }
+        $payload = $this->normalizeMarzPayPayload($request->all());
 
         Log::info('MarzPay webhook received', [
             'event_type' => $payload['event_type'] ?? null,
@@ -190,6 +187,51 @@ class MarzPayWebhookController extends Controller
     protected function isGatewaySuccess(string $gatewayStatus): bool
     {
         return in_array($gatewayStatus, ['SUCCESS', 'COMPLETED'], true);
+    }
+
+    /**
+     * Live MarzPay callbacks are sometimes nested ({transaction: {reference, status}})
+     * and sometimes flat ({reference, status}). Map both, plus status aliases.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    protected function normalizeMarzPayPayload(array $payload): array
+    {
+        if (! data_get($payload, 'transaction.reference') && is_array($payload['data'] ?? null)) {
+            $payload = array_merge($payload, $payload['data']);
+        }
+
+        $reference = data_get($payload, 'transaction.reference')
+            ?? $payload['reference']
+            ?? null;
+        $status = $this->normalizeMarzPayStatus((string) (
+            data_get($payload, 'transaction.status')
+            ?? $payload['status']
+            ?? ''
+        ));
+        $uuid = data_get($payload, 'transaction.uuid')
+            ?? $payload['uuid']
+            ?? null;
+
+        if ($reference) {
+            $payload['transaction'] = array_merge((array) ($payload['transaction'] ?? []), array_filter([
+                'reference' => $reference,
+                'status' => $status !== '' ? $status : data_get($payload, 'transaction.status'),
+                'uuid' => $uuid,
+            ], fn ($value) => $value !== null && $value !== ''));
+        }
+
+        return $payload;
+    }
+
+    protected function normalizeMarzPayStatus(string $status): string
+    {
+        return match (strtolower(trim($status))) {
+            'successful', 'success', 'paid', 'succeeded', 'approved', 'settled', 'sandbox' => 'completed',
+            'canceled' => 'cancelled',
+            default => strtolower(trim($status)),
+        };
     }
 
     /**

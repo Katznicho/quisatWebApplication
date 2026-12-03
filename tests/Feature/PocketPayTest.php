@@ -335,6 +335,27 @@ class PocketPayTest extends TestCase
         $this->assertParentSms('pocket_pay.topup', 'UGX 20,000 was added');
     }
 
+    public function test_parent_topup_is_credited_from_a_flat_marzpay_callback(): void
+    {
+        $this->withToken($this->parent->createToken('t')->plainTextToken);
+
+        $topupUuid = $this->postJson("/api/v1/parent/pocket-pay/cards/{$this->card->uuid}/topups", ['amount' => 15000])
+            ->assertOk()->json('data.topup.uuid');
+
+        $topup = PocketPayTopup::where('uuid', $topupUuid)->firstOrFail();
+        $reference = $topup->latestPaymentCollection()->reference;
+
+        $this->postJson('/api/v1/webhooks/marzpay', [
+            'reference' => $reference,
+            'status' => 'SUCCESSFUL',
+            'uuid' => 'flat-txn-1',
+            'amount' => 15000,
+        ])->assertOk();
+
+        $this->assertEquals(15000, $this->card->fresh()->balance);
+        $this->assertSame('completed', $topup->fresh()->status);
+    }
+
     public function test_pocket_pay_webhook_is_rejected_unless_the_marz_signature_matches(): void
     {
         PocketPayGatewaySetting::current()->update(['marzpay_webhook_secret' => 'whsec_pocket']);
