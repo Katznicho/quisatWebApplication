@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Business;
+use App\Rules\AcceptsMail;
 use App\Models\Branch;
 use App\Models\Role;
 use App\Models\ParentGuardian;
@@ -78,7 +79,7 @@ class AdminManagementController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
+            'email' => ['required', 'email', 'unique:users,email', new AcceptsMail],
             'business_id' => 'required|exists:businesses,id',
             'role_id' => 'required|exists:roles,id',
             'branch_id' => 'nullable|exists:branches,id',
@@ -126,7 +127,7 @@ class AdminManagementController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
+            'email' => ['required', 'email', 'unique:users,email', new AcceptsMail],
             'business_id' => 'required|exists:businesses,id',
             'branch_id' => 'nullable|exists:branches,id',
             'status' => 'required|in:active,inactive,suspended',
@@ -183,7 +184,7 @@ class AdminManagementController extends Controller
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email,' . $user->id,
+            'email' => ['required', 'email', 'unique:users,email,'.$user->id, new AcceptsMail],
             'business_id' => 'required|exists:businesses,id',
             'role_id' => 'required|exists:roles,id',
             'branch_id' => 'nullable|exists:branches,id',

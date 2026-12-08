@@ -4,6 +4,7 @@ namespace App\Http\Controllers\SchoolManagement;
 
 use App\Http\Controllers\Controller;
 use App\Models\ParentGuardian;
+use App\Rules\AcceptsMail;
 use App\Services\ParentUniversalCodeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -43,7 +44,7 @@ class ParentGuardianController extends Controller
         $validated = $request->validate([
             'first_name' => 'required|string|max:255',
             'last_name' => 'required|string|max:255',
-            'email' => 'required|email|max:255',
+            'email' => ['required', 'email', 'max:255', new AcceptsMail],
             'phone' => 'required|string|max:255',
             'address' => 'nullable|string',
             'city' => 'nullable|string|max:255',
@@ -180,7 +181,7 @@ class ParentGuardianController extends Controller
         $validated = $request->validate([
             'first_name' => 'required|string|max:255',
             'last_name' => 'required|string|max:255',
-            'email' => 'required|email|unique:parent_guardians,email,'.$parent->id.'|max:255',
+            'email' => ['required', 'email', 'unique:parent_guardians,email,'.$parent->id, 'max:255', new AcceptsMail],
             'phone' => 'required|string|max:255',
             'address' => 'nullable|string',
             'city' => 'nullable|string|max:255',
@@ -230,8 +231,8 @@ class ParentGuardianController extends Controller
     {
         // Create CSV content with headers and example rows
         $csvData = "first_name,last_name,email,phone,relationship,address,city,country,occupation,emergency_contact,status\n";
-        $csvData .= "John,Doe,john.doe@example.com,+256700000000,father,123 Main Street,Kampala,Uganda,Engineer,+256700000001,active\n";
-        $csvData .= "Jane,Smith,jane.smith@example.com,+256700000002,mother,456 Oak Avenue,Entebbe,Uganda,Teacher,+256700000003,active\n";
+        $csvData .= "John,Doe,parent@your-school.invalid,+256700000000,father,123 Main Street,Kampala,Uganda,Engineer,+256700000001,active\n";
+        $csvData .= "Jane,Smith,guardian@your-school.invalid,+256700000002,mother,456 Oak Avenue,Entebbe,Uganda,Teacher,+256700000003,active\n";
 
         $filename = 'parent_guardian_template_'.now()->format('Y-m-d').'.csv';
 
@@ -309,7 +310,7 @@ class ParentGuardianController extends Controller
             $validator = Validator::make($data, [
                 'first_name' => 'required|string|max:255',
                 'last_name' => 'required|string|max:255',
-                'email' => 'required|email|max:255',
+                'email' => ['required', 'email', 'max:255', new AcceptsMail],
                 'phone' => 'required|string|max:255',
                 'relationship' => 'required|in:father,mother,guardian,other',
                 'status' => 'nullable|in:active,inactive',

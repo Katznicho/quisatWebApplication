@@ -9,6 +9,7 @@ use App\Models\Country;
 use App\Models\ParentChild;
 use App\Models\ParentGuardian;
 use App\Models\User;
+use App\Rules\AcceptsMail;
 use App\Services\ParentUniversalCodeService;
 use App\Support\SafeHash;
 use Illuminate\Http\Request;
@@ -555,7 +556,7 @@ class AuthController extends Controller
             $validator = Validator::make($request->all(), [
                 'first_name' => 'required|string|max:255',
                 'last_name' => 'required|string|max:255',
-                'email' => 'required|email|max:255',
+                'email' => ['required', 'email', 'max:255', new AcceptsMail],
                 'phone' => 'required|string|max:255',
                 'password' => 'required|string|min:8|confirmed',
                 'relationship' => 'nullable|in:father,mother,guardian,other',

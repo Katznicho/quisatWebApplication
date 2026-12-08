@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Business;
 use App\Models\Country;
+use App\Rules\AcceptsMail;
 use App\Services\WithdrawalFeeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -49,7 +50,7 @@ class BusinessController extends Controller
     {
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:businesses,email',
+            'email' => ['required', 'email', 'unique:businesses,email', new AcceptsMail],
             'phone' => 'required|string|max:20',
             'address' => 'required|string|max:255',
             'country_id' => 'required|exists:countries,id',

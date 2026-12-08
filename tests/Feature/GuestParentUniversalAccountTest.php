@@ -16,7 +16,7 @@ class GuestParentUniversalAccountTest extends TestCase
         $response = $this->postJson('/api/v1/auth/parent-register', [
             'first_name' => 'Ada',
             'last_name' => 'Lovelace',
-            'email' => 'Ada.Lovelace@Example.com',
+            'email' => 'Ada.Lovelace@gmail.com',
             'phone' => '+256700111222',
             'password' => 'password123',
             'password_confirmation' => 'password123',
@@ -41,7 +41,7 @@ class GuestParentUniversalAccountTest extends TestCase
         $this->assertSame(12, strlen($code)); // QSP- + 8
 
         $this->assertDatabaseHas('parent_guardians', [
-            'email' => 'ada.lovelace@example.com',
+            'email' => 'ada.lovelace@gmail.com',
             'account_type' => 'guest',
             'business_id' => null,
             'universal_code' => $code,
@@ -51,14 +51,14 @@ class GuestParentUniversalAccountTest extends TestCase
     public function test_guest_register_duplicate_email_returns_account_exists(): void
     {
         ParentGuardian::factory()->create([
-            'email' => 'taken@example.com',
+            'email' => 'taken@gmail.com',
             'phone' => '+256700999888',
         ]);
 
         $response = $this->postJson('/api/v1/auth/parent-register', [
             'first_name' => 'Other',
             'last_name' => 'Person',
-            'email' => 'taken@example.com',
+            'email' => 'taken@gmail.com',
             'phone' => '+256700111333',
             'password' => 'password123',
             'password_confirmation' => 'password123',
@@ -78,7 +78,7 @@ class GuestParentUniversalAccountTest extends TestCase
         $response = $this->postJson('/api/v1/auth/parent-register', [
             'first_name' => 'Other',
             'last_name' => 'Person',
-            'email' => 'two@example.com',
+            'email' => 'two@gmail.com',
             'phone' => '256700111222',
             'password' => 'password123',
             'password_confirmation' => 'password123',

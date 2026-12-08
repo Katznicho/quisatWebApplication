@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Models\ParentGuardian;
 use App\Models\ClassRoom;
+use App\Rules\AcceptsMail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -43,7 +44,7 @@ class StudentController extends Controller
         $validated = $request->validate([
             'first_name' => 'required|string|max:255',
             'last_name' => 'required|string|max:255',
-            'email' => 'required|email|unique:students,email|max:255',
+            'email' => ['required', 'email', 'unique:students,email', 'max:255', new AcceptsMail],
             'phone' => 'nullable|string|max:255',
             'date_of_birth' => 'required|date',
             'gender' => 'required|in:male,female,other',
@@ -122,7 +123,7 @@ class StudentController extends Controller
         $validated = $request->validate([
             'first_name' => 'required|string|max:255',
             'last_name' => 'required|string|max:255',
-            'email' => 'required|email|unique:students,email,' . $student->id . '|max:255',
+            'email' => ['required', 'email', 'unique:students,email,'.$student->id, 'max:255', new AcceptsMail],
             'phone' => 'nullable|string|max:255',
             'date_of_birth' => 'required|date',
             'gender' => 'required|in:male,female,other',
@@ -198,8 +199,8 @@ class StudentController extends Controller
     {
         // Create CSV content with headers and example rows
         $csvData = "first_name,last_name,email,phone,date_of_birth,gender,student_id,admission_date,parent_email,class,address,city,country,status\n";
-        $csvData .= "John,Doe,john.doe@example.com,+256700000000,2010-05-15,male,STU001,2024-01-15,parent1@example.com,P.1,123 Main Street,Kampala,Uganda,active\n";
-        $csvData .= "Jane,Smith,jane.smith@example.com,+256700000001,2011-08-20,female,STU002,2024-01-15,parent2@example.com,P.2,456 Oak Avenue,Entebbe,Uganda,active\n";
+        $csvData .= "John,Doe,student@your-school.invalid,+256700000000,2010-05-15,male,STU001,2024-01-15,parent@your-school.invalid,P.1,123 Main Street,Kampala,Uganda,active\n";
+        $csvData .= "Jane,Smith,learner@your-school.invalid,+256700000001,2011-08-20,female,STU002,2024-01-15,guardian@your-school.invalid,P.2,456 Oak Avenue,Entebbe,Uganda,active\n";
 
         $filename = 'student_template_' . now()->format('Y-m-d') . '.csv';
 
@@ -283,12 +284,12 @@ class StudentController extends Controller
             $validator = Validator::make($data, [
                 'first_name' => 'required|string|max:255',
                 'last_name' => 'required|string|max:255',
-                'email' => 'required|email|max:255',
+                'email' => ['required', 'email', 'max:255', new AcceptsMail],
                 'date_of_birth' => 'required|date',
                 'gender' => 'required|in:male,female,other',
                 'student_id' => 'required|string|max:255',
                 'admission_date' => 'required|date',
-                'parent_email' => 'required|email|max:255',
+                'parent_email' => ['required', 'email', 'max:255', new AcceptsMail],
                 'status' => 'nullable|in:active,inactive,graduated,transferred',
             ]);
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Business;
 use App\Models\User;
+use App\Rules\AcceptsMail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
@@ -34,7 +35,7 @@ class UserController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email,' . $user->id,
+            'email' => ['required', 'email', 'unique:users,email,'.$user->id, new AcceptsMail],
             'phone' => 'nullable|string|max:255',
             'status' => 'required|in:active,inactive,suspended',
             'business_id' => $businessId === 1 ? 'required|exists:businesses,id' : 'nullable',
@@ -135,7 +136,7 @@ class UserController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
+            'email' => ['required', 'email', 'unique:users,email', new AcceptsMail],
             'phone' => 'nullable|string|max:255',
             'status' => 'required|in:active,inactive,suspended',
             'business_id' => $businessId === 1 ? 'required|exists:businesses,id' : 'nullable',
@@ -194,8 +195,8 @@ class UserController extends Controller
     {
         // Create CSV content with headers and example rows
         $csvData = "name,email,phone,status,role_name,branch_name\n";
-        $csvData .= "John Doe,john.doe@example.com,+256700000000,active,Admin,Main Branch\n";
-        $csvData .= "Jane Smith,jane.smith@example.com,+256700000001,active,Staff,Main Branch\n";
+        $csvData .= "John Doe,staff@your-school.invalid,+256700000000,active,Admin,Main Branch\n";
+        $csvData .= "Jane Smith,teacher@your-school.invalid,+256700000001,active,Staff,Main Branch\n";
 
         $filename = 'user_template_' . now()->format('Y-m-d') . '.csv';
 
@@ -259,7 +260,7 @@ class UserController extends Controller
             // Validate required fields
             $validator = Validator::make($data, [
                 'name' => 'required|string|max:255',
-                'email' => 'required|email|max:255',
+                'email' => ['required', 'email', 'max:255', new AcceptsMail],
                 'status' => 'required|in:active,inactive,suspended',
                 'role_name' => 'required|string|max:255',
             ]);

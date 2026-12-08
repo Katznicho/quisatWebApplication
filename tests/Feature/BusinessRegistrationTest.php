@@ -87,6 +87,37 @@ class BusinessRegistrationTest extends TestCase
         });
     }
 
+    public function test_business_registration_rejects_example_dot_com(): void
+    {
+        $category = BusinessCategory::factory()->create();
+        $country = Country::create([
+            'name' => 'Test Country',
+            'currency_code' => 'TST',
+            'currency_name' => 'Test Currency',
+            'exchange_rate' => 1,
+            'is_default' => true,
+        ]);
+
+        $response = $this->post('/business/register', [
+            'business_name' => 'QA Probe i40792',
+            'business_email' => 'qa-i40792@example.com',
+            'business_phone' => '+256700000101',
+            'business_address' => 'QA Probe Address',
+            'business_country_id' => $country->id,
+            'business_city' => 'Kampala',
+            'business_category_id' => $category->id,
+            'admin_name' => 'QA Probe Admin',
+            'admin_email' => 'qa-admin-i40792@example.com',
+            'admin_password' => 'password123',
+            'admin_password_confirmation' => 'password123',
+            'admin_phone' => '+256700000101',
+        ]);
+
+        $response->assertSessionHasErrors(['business_email', 'admin_email']);
+        $this->assertDatabaseMissing('businesses', ['email' => 'qa-i40792@example.com']);
+        $this->assertDatabaseMissing('users', ['email' => 'qa-admin-i40792@example.com']);
+    }
+
     public function test_registration_notification_uses_the_new_business_when_another_church_is_logged_in()
     {
         Mail::fake();
@@ -117,7 +148,7 @@ class BusinessRegistrationTest extends TestCase
 
         $response = $this->actingAs($loggedInAdmin)->post('/business/register', [
             'business_name' => 'New Hope Kids Ministry',
-            'business_email' => 'newhope@kids.test',
+            'business_email' => 'newhope@kidsministry.com',
             'business_phone' => '+256700000001',
             'business_address' => 'Ntinda',
             'business_country_id' => $country->id,
@@ -134,7 +165,7 @@ class BusinessRegistrationTest extends TestCase
 
         $this->assertDatabaseHas('businesses', [
             'name' => 'New Hope Kids Ministry',
-            'email' => 'newhope@kids.test',
+            'email' => 'newhope@kidsministry.com',
         ]);
         $this->assertDatabaseHas('users', [
             'email' => 'horchildrensministry@gmail.com',
@@ -145,7 +176,7 @@ class BusinessRegistrationTest extends TestCase
             $html = $mail->render();
 
             return str_contains($html, 'New Hope Kids Ministry')
-                && str_contains($html, 'newhope@kids.test')
+                && str_contains($html, 'newhope@kidsministry.com')
                 && str_contains($html, 'KIGANDA HONEST')
                 && str_contains($html, '+256700000002')
                 && ! str_contains($html, 'God loves children')

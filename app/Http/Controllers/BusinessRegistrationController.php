@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Validation\Rule;
+use App\Rules\AcceptsMail;
 
 class BusinessRegistrationController extends Controller
 {
@@ -58,6 +59,7 @@ class BusinessRegistrationController extends Controller
             'business_email' => [
                 'required',
                 'email',
+                new AcceptsMail,
                 Rule::unique('businesses', 'email')->whereNull('deleted_at'),
             ],
             'business_phone' => 'required|string|max:20',
@@ -77,6 +79,7 @@ class BusinessRegistrationController extends Controller
             'admin_email' => [
                 'required',
                 'email',
+                new AcceptsMail,
                 Rule::unique('users', 'email')->where(function ($query) {
                     $query->where(function ($inner) {
                         $inner->whereNull('business_id')
