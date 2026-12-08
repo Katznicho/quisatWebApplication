@@ -62,6 +62,9 @@ class EmailDeliverability
         'simplelogin.io',
         'mozmail.com',
         'duck.com',
+        'fivermail.com',
+        'vomoto.com',
+        'inboxes.com',
     ];
 
     /** @var list<string> */
@@ -79,10 +82,13 @@ class EmailDeliverability
      */
     private const BLOCKED_NEEDLES = [
         'qa-admin-',
+        'qa.admin',
         'qa-up5-',
         'qa-parent-',
         'qa-probe',
         'qa-i4',
+        'i41060',
+        'i41332',
         'pentest',
     ];
 

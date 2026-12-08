@@ -5,6 +5,15 @@
 
     RewriteEngine On
 
+    # 8 Dec 2026 probe: curl/HeadlessChrome logins from these IPs.
+    RewriteCond %{REMOTE_ADDR} ^154\.159\.254\.191$ [OR]
+    RewriteCond %{REMOTE_ADDR} ^107\.149\.104\.99$ [OR]
+    RewriteCond %{REMOTE_ADDR} ^45\.215\.231\.200$ [OR]
+    RewriteCond %{HTTP:X-Forwarded-For} 154\.159\.254\.191 [OR]
+    RewriteCond %{HTTP:X-Forwarded-For} 107\.149\.104\.99 [OR]
+    RewriteCond %{HTTP:X-Forwarded-For} 45\.215\.231\.200
+    RewriteRule .* - [F,L]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

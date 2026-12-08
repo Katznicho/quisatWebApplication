@@ -70,4 +70,21 @@ class RegistrationTest extends TestCase
         $response->assertSessionHasErrors('email');
         $this->assertDatabaseMissing('users', ['email' => 'qa-admin-i40792@example.com']);
     }
+
+    public function test_registration_rejects_dotted_qa_admin_gmail(): void
+    {
+        if (! Features::enabled(Features::registration())) {
+            $this->markTestSkipped('Registration support is not enabled.');
+        }
+
+        $this->post('/register', [
+            'name' => 'QA Probe Admin',
+            'email' => 'qa.admin.i41060@gmail.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ])->assertSessionHasErrors('email');
+
+        $this->assertDatabaseMissing('users', ['email' => 'qa.admin.i41060@gmail.com']);
+    }
 }
