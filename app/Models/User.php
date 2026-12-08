@@ -129,6 +129,21 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->business_id != 1 && $this->role && $this->role->name === 'Admin';
     }
 
+    public function mustUseTwoFactor(): bool
+    {
+        return $this->isAdmin() || $this->isBusinessAdmin();
+    }
+
+    public function canImpersonate()
+    {
+        return $this->isAdmin();
+    }
+
+    public function canBeImpersonated()
+    {
+        return ! $this->isAdmin();
+    }
+
     public function permissionNames(): array
     {
         $permissions = $this->role?->permissions ?? [];

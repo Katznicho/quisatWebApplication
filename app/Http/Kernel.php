@@ -38,12 +38,14 @@ class Kernel extends HttpKernel
             \Illuminate\View\Middleware\ShareErrorsFromSession::class,
             \App\Http\Middleware\VerifyCsrfToken::class,
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            \App\Http\Middleware\RequireTwoFactorSetup::class,
         ],
 
         'api' => [
             \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
             \Illuminate\Routing\Middleware\ThrottleRequests::class . ':api',
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            \App\Http\Middleware\RequireTwoFactorSetup::class,
         ],
     ];
 
@@ -67,6 +69,7 @@ class Kernel extends HttpKernel
         'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
         'quisat.verified' => \App\Http\Middleware\EnsureQuisatEmailIsVerified::class,
+        '2fa.setup' => \App\Http\Middleware\RequireTwoFactorSetup::class,
         'auth.api' => \App\Http\Middleware\AuthenticateApiKey::class,
         'business.scope' => \App\Http\Middleware\BusinessScope::class,
         'community.package' => \App\Http\Middleware\EnforceCommunityPackage::class,

@@ -31,6 +31,8 @@ class BlockBotAuth
             'two-factor-challenge',
             'business/register',
             'api/v1/login',
+            'api/v1/auth/login',
+            'api/v1/auth/*',
             'api/v1/parent-login',
             'api/v1/parent-register',
             'api/v1/forgot-password',

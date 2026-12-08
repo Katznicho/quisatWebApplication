@@ -4,7 +4,11 @@
     </x-slot>
 
     <x-slot name="description">
-        {{ __('Add additional security to your account using two factor authentication.') }}
+        @if (auth()->user()?->mustUseTwoFactor())
+            {{ __('Administrator accounts must enable two factor authentication. Use Google Authenticator or another TOTP app.') }}
+        @else
+            {{ __('Add additional security to your account using two factor authentication.') }}
+        @endif
     </x-slot>
 
     <x-slot name="content">
@@ -110,7 +114,7 @@
                             {{ __('Cancel') }}
                         </x-secondary-button>
                     </x-confirms-password>
-                @else
+                @elseif (! auth()->user()?->mustUseTwoFactor())
                     <x-confirms-password wire:then="disableTwoFactorAuthentication">
                         <x-danger-button wire:loading.attr="disabled">
                             {{ __('Disable') }}

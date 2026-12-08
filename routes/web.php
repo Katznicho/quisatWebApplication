@@ -32,41 +32,6 @@ use App\Http\Controllers\TermController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WithdrawalSettingsController;
-
-// Test route for chat functionality (no auth required)
-Route::get('/chat-test', function () {
-    return view('chat.test');
-})->name('chat.test');
-
-// Test route with real contacts (no auth required)
-Route::get('/chat-demo', function () {
-    $contacts = \App\Models\User::whereNotNull('business_id')->take(5)->get();
-
-    return view('chat.demo', compact('contacts'));
-})->name('chat.demo');
-
-// Test route that mimics the main chat page (no auth required)
-Route::get('/chat-test-main', function () {
-    $user = \App\Models\User::first(); // Get first user for testing
-    if (! $user) {
-        return 'No users found in database';
-    }
-
-    // Get contacts for this user
-    $contacts = \App\Models\User::where('business_id', $user->business_id)
-        ->where('id', '!=', $user->id)
-        ->with('role')
-        ->get();
-
-    // Get conversations (empty for testing)
-    $conversations = collect();
-
-    // Mock the authenticated user for the view
-    auth()->login($user);
-
-    return view('chat.index', compact('conversations', 'contacts'));
-})->name('chat.test-main');
-
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -103,7 +68,7 @@ Route::get('/email/confirm/{id}/{hash}', \App\Http\Controllers\SignedEmailVerifi
 
 // Route::get("makePayment",[PaymentController::class,"makePayment"])->name("makePayment");
 
-Route::middleware(['auth:sanctum', 'quisat.verified'])->group(function () {
+Route::middleware(['auth:sanctum', 'quisat.verified', '2fa.setup'])->group(function () {
 
     // Route for the getting the data feed
     // Route::get('/json-data-feed', [DataFeedController::class, 'getDataFeed'])->name('json_data_feed');

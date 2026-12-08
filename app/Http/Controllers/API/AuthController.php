@@ -11,6 +11,7 @@ use App\Models\ParentGuardian;
 use App\Models\User;
 use App\Rules\AcceptsMail;
 use App\Services\ParentUniversalCodeService;
+use App\Services\TwoFactorGuard;
 use App\Support\SafeHash;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,6 +35,9 @@ class AuthController extends Controller
                 'email' => 'required|email',
                 'password' => 'required|string|min:6',
                 'device_name' => 'nullable|string|max:255',
+                'code' => 'nullable|string',
+                'otp' => 'nullable|string',
+                'recovery_code' => 'nullable|string',
             ]);
 
             if ($validator->fails()) {
@@ -72,6 +76,34 @@ class AuthController extends Controller
                     'success' => false,
                     'message' => 'Please verify your email before continuing.',
                 ], 403);
+            }
+
+            if ($user->mustUseTwoFactor() && ! $user->hasEnabledTwoFactorAuthentication()) {
+                Auth::logout();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Enable two-factor authentication in Settings before signing in as an administrator.',
+                    'two_factor_setup_required' => true,
+                ], 403);
+            }
+
+            if ($user->hasEnabledTwoFactorAuthentication()) {
+                $valid = app(TwoFactorGuard::class)->validCode(
+                    $user,
+                    $request->input('code', $request->input('otp')),
+                    $request->input('recovery_code')
+                );
+
+                if (! $valid) {
+                    Auth::logout();
+
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'A valid two-factor authentication code is required.',
+                        'two_factor' => true,
+                    ], 403);
+                }
             }
 
             // Create token

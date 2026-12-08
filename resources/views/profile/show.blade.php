@@ -7,6 +7,14 @@
 
     <div>
         <div class="max-w-7xl mx-auto py-10 sm:px-6 lg:px-8">
+            @if (session('status') === 'two-factor-required' || (auth()->user()?->mustUseTwoFactor() && ! auth()->user()?->hasEnabledTwoFactorAuthentication()))
+                <div class="mb-6 px-4 sm:px-0">
+                    <div class="rounded-md bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 p-4 text-sm text-amber-900 dark:text-amber-100">
+                        {{ __('Administrator accounts must enable Google Authenticator before using Quisat.') }}
+                    </div>
+                </div>
+            @endif
+
             @if (Laravel\Fortify\Features::canUpdateProfileInformation())
                 @livewire('profile.update-profile-information-form')
 
