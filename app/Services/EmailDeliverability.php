@@ -72,6 +72,20 @@ class EmailDeliverability
         'example',
     ];
 
+    /**
+     * Probe local-parts that showed up on Quisat even when the domain was real.
+     *
+     * @var list<string>
+     */
+    private const BLOCKED_NEEDLES = [
+        'qa-admin-',
+        'qa-up5-',
+        'qa-parent-',
+        'qa-probe',
+        'qa-i4',
+        'pentest',
+    ];
+
     public function rejectionReason(?string $email): ?string
     {
         $email = $this->normalize($email);
@@ -88,6 +102,16 @@ class EmailDeliverability
 
         if ($this->isReserved($domain)) {
             return self::UNDELIVERABLE;
+        }
+
+        foreach (self::BLOCKED_NEEDLES as $needle) {
+            if (str_contains($email, $needle)) {
+                return self::UNDELIVERABLE;
+            }
+        }
+
+        if (app(SignupBlocklist::class)->isBlocked($email)) {
+            return SignupBlocklist::MESSAGE;
         }
 
         if (! $this->domainCanReceiveMail($domain)) {

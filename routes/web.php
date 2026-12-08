@@ -97,10 +97,13 @@ Route::post('/business/register', [BusinessRegistrationController::class, 'regis
 Route::get('/business/register/categories/{categoryId}/documents', [BusinessRegistrationController::class, 'categoryDocuments'])->name('business.register.category-documents');
 Route::get('/business/registration/success', [BusinessRegistrationController::class, 'registrationSuccess'])->name('business.registration.success');
 Route::post('/business/resend-verification', [BusinessRegistrationController::class, 'resendVerification'])->name('business.resend.verification');
+Route::get('/email/confirm/{id}/{hash}', \App\Http\Controllers\SignedEmailVerificationController::class)
+    ->middleware(['signed', 'throttle:6,1'])
+    ->name('quisat.verification.verify');
 
 // Route::get("makePayment",[PaymentController::class,"makePayment"])->name("makePayment");
 
-Route::middleware(['auth:sanctum'])->group(function () {
+Route::middleware(['auth:sanctum', 'quisat.verified'])->group(function () {
 
     // Route for the getting the data feed
     // Route::get('/json-data-feed', [DataFeedController::class, 'getDataFeed'])->name('json_data_feed');

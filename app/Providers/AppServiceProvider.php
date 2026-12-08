@@ -7,7 +7,10 @@ use App\Models\Business;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Observers\ModelActivityObserver;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -44,6 +47,17 @@ class AppServiceProvider extends ServiceProvider
         if (! $this->app->environment(['local', 'testing'])) {
             URL::forceScheme('https');
         }
+
+        VerifyEmail::createUrlUsing(function (object $notifiable): string {
+            return URL::temporarySignedRoute(
+                'quisat.verification.verify',
+                Carbon::now()->addMinutes((int) Config::get('auth.verification.expire', 60)),
+                [
+                    'id' => $notifiable->getKey(),
+                    'hash' => sha1($notifiable->getEmailForVerification()),
+                ]
+            );
+        });
 
         View::composer('*', function ($view) {
             // Mail templates pass their own $business. Overwriting it here swaps in

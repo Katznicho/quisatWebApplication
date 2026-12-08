@@ -70,6 +70,24 @@ class User extends Authenticatable implements MustVerifyEmail
         'profile_photo_url',
     ];
 
+    /**
+     * Existing school staff keep access. New accounts must click the email link.
+     */
+    public function mustVerifyEmailBeforeAccess(): bool
+    {
+        if ($this->hasVerifiedEmail()) {
+            return false;
+        }
+
+        $cutoff = config('signup.verify_required_after');
+
+        if (! is_string($cutoff) || $cutoff === '') {
+            return true;
+        }
+
+        return $this->created_at !== null && $this->created_at->gte($cutoff);
+    }
+
     public function business()
     {
         return $this->belongsTo(Business::class);

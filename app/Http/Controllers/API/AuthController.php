@@ -65,6 +65,15 @@ class AuthController extends Controller
                 ], 403);
             }
 
+            if ($user->mustVerifyEmailBeforeAccess()) {
+                Auth::logout();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Please verify your email before continuing.',
+                ], 403);
+            }
+
             // Create token
             $token = $user->createToken($request->device_name ?? 'mobile-app')->plainTextToken;
 

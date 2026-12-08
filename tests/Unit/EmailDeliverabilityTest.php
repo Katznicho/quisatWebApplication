@@ -14,6 +14,7 @@ class EmailDeliverabilityTest extends TestCase
         $this->assertNotNull($mail->rejectionReason('qa-admin-i40792@example.com'));
         $this->assertNotNull($mail->rejectionReason('qa-up5-admin-i41006@example.com'));
         $this->assertNotNull($mail->rejectionReason('qa-parent-i40792@example.com'));
+        $this->assertNotNull($mail->rejectionReason('qa-admin-i40792@gmail.com'));
         $this->assertNotNull($mail->rejectionReason('probe@euploading.com'));
         $this->assertNotNull($mail->rejectionReason('probe@yopmail.com'));
     }

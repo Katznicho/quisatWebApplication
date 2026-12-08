@@ -64,6 +64,7 @@ class Kernel extends HttpKernel
         'signed' => \App\Http\Middleware\ValidateSignature::class,
         'throttle' => \Illuminate\Routing\Middleware\ThrottleRequests::class,
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
+        'quisat.verified' => \App\Http\Middleware\EnsureQuisatEmailIsVerified::class,
         'auth.api' => \App\Http\Middleware\AuthenticateApiKey::class,
         'business.scope' => \App\Http\Middleware\BusinessScope::class,
         'community.package' => \App\Http\Middleware\EnforceCommunityPackage::class,
