@@ -28,7 +28,7 @@
 
                 <div>
                     <label for="document_file" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Replace Document (optional)</label>
-                    <input type="file" name="document_file" id="document_file" accept=".pdf,.jpg,.jpeg,.png"
+                    <input type="file" name="document_file" id="document_file" accept="application/pdf,.pdf"
                         class="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white">
                     <p class="text-xs text-gray-500 mt-1">Leave blank to keep the existing file.</p>
                     @error('document_file')

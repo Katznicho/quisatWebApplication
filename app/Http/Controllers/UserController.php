@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Business;
 use App\Models\User;
 use App\Rules\AcceptsMail;
+use App\Support\SafePublicUpload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
@@ -41,7 +42,7 @@ class UserController extends Controller
             'business_id' => $businessId === 1 ? 'required|exists:businesses,id' : 'nullable',
             'branch_id' => 'nullable|exists:branches,id',
             'role_id' => 'required|exists:roles,id',
-            'profile_photo_path' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'profile_photo_path' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'class_room_id' => 'nullable|exists:class_rooms,id',
         ]);
 
@@ -65,7 +66,7 @@ class UserController extends Controller
 
             // Upload profile photo if provided.
             if ($request->hasFile('profile_photo_path')) {
-                $data['profile_photo_path'] = $request->file('profile_photo_path')->store('profile_photos', 'public');
+                $data['profile_photo_path'] = SafePublicUpload::storePublic($request->file('profile_photo_path'), 'profile_photos', SafePublicUpload::IMAGES);
             }
 
             $user->update($data);
@@ -142,7 +143,7 @@ class UserController extends Controller
             'business_id' => $businessId === 1 ? 'required|exists:businesses,id' : 'nullable',
             'branch_id' => 'nullable|exists:branches,id',
             'role_id' => 'required|exists:roles,id',
-            'profile_photo_path' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'profile_photo_path' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'class_room_id' => 'nullable|exists:class_rooms,id',
         ]);
 
@@ -154,7 +155,7 @@ class UserController extends Controller
 
             // Upload profile photo if provided
             if ($request->hasFile('profile_photo_path')) {
-                $validated['profile_photo_path'] = $request->file('profile_photo_path')->store('profile_photos', 'public');
+                $validated['profile_photo_path'] = SafePublicUpload::storePublic($request->file('profile_photo_path'), 'profile_photos', SafePublicUpload::IMAGES);
             }
 
             // Create the user WITHOUT a password

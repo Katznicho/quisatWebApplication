@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Models\ParentGuardian;
 use App\Models\ClassRoom;
 use App\Rules\AcceptsMail;
+use App\Support\SafePublicUpload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -57,7 +58,7 @@ class StudentController extends Controller
             'city' => 'nullable|string|max:255',
             'country' => 'nullable|string|max:255',
             'status' => 'required|in:active,inactive,graduated,transferred',
-            'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'allergies' => 'nullable|string|max:2000',
             'medical_notes' => 'nullable|string|max:2000',
             'dietary_restrictions' => 'nullable|string|max:2000',
@@ -69,7 +70,7 @@ class StudentController extends Controller
 
         // Handle photo upload
         if ($request->hasFile('photo')) {
-            $validated['photo'] = $request->file('photo')->store('students', 'public');
+            $validated['photo'] = SafePublicUpload::storePublic($request->file('photo'), 'students', SafePublicUpload::IMAGES);
         }
 
         $validated['school_attended'] = $validated['school_attended'] ?? null;
@@ -136,7 +137,7 @@ class StudentController extends Controller
             'city' => 'nullable|string|max:255',
             'country' => 'nullable|string|max:255',
             'status' => 'required|in:active,inactive,graduated,transferred',
-            'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'allergies' => 'nullable|string|max:2000',
             'medical_notes' => 'nullable|string|max:2000',
             'dietary_restrictions' => 'nullable|string|max:2000',
@@ -148,7 +149,7 @@ class StudentController extends Controller
             if (!empty($photoPath) && Storage::disk('public')->exists($photoPath)) {
                 Storage::disk('public')->delete($photoPath);
             }
-            $photoPath = $request->file('photo')->store('students', 'public');
+            $photoPath = SafePublicUpload::storePublic($request->file('photo'), 'students', SafePublicUpload::IMAGES);
         }
 
         $data = [

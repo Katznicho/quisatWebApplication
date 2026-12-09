@@ -83,8 +83,7 @@ class AssignmentSubmissionController extends Controller
             $fileName = $validated['submission_file']['name'];
             $fileSize = $validated['submission_file']['size'] ?? 0;
 
-            $fileContent = SafePublicUpload::decode($base64);
-            $extension = SafePublicUpload::extension($fileName);
+            [$fileContent, $extension] = SafePublicUpload::fromBase64($base64, $fileName);
             $storedFileName = uniqid() . '_' . time() . '.' . $extension;
             $path = 'assignments/submissions/' . $storedFileName;
 

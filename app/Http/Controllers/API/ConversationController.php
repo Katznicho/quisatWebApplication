@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\ParentGuardian;
 use App\Services\ConversationMessageNotificationService;
 use App\Support\ChatSchema;
+use App\Support\SafePublicUpload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -326,7 +327,7 @@ class ConversationController extends Controller
             $attachmentName = $file->getClientOriginalName();
             $attachmentSize = $file->getSize();
             $validated['type'] = $classified['kind'];
-            $attachmentPath = $file->store($classified['folder'], 'public');
+            $attachmentPath = SafePublicUpload::storePublic($file, $classified['folder'], $classified['allowed']);
         }
 
         $actor = $this->actingParticipantUser($conversation, $user);
@@ -1449,35 +1450,29 @@ class ConversationController extends Controller
     }
 
     /**
-     * @return array{ok: bool, kind?: string, folder?: string}
+     * @return array{ok: bool, kind?: string, folder?: string, allowed?: array<int, string>}
      */
     protected function classifyAttachment(UploadedFile $file): array
     {
         $extension = strtolower($file->getClientOriginalExtension() ?: '');
-        $guessed = strtolower((string) ($file->guessExtension() ?: ''));
-        $video = ['mp4', 'mov', 'm4v', '3gp', 'webm', 'qt'];
-        $image = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif', 'svg', 'bmp'];
-        $documents = ['pdf', 'doc', 'docx', 'txt'];
+        $video = ['mp4', 'mov'];
+        $image = SafePublicUpload::IMAGES;
+        $documents = SafePublicUpload::PDF;
         $allowed = array_merge($video, $image, $documents);
 
-        $matched = in_array($extension, $allowed, true)
-            ? $extension
-            : (in_array($guessed, $allowed, true) ? $guessed : null);
-
-        if ($matched === null) {
+        if ($extension === '' || ! in_array($extension, $allowed, true)) {
             return ['ok' => false];
         }
 
-        $mimeType = (string) $file->getMimeType();
-        if (in_array($matched, $video, true) || str_starts_with($mimeType, 'video/')) {
-            return ['ok' => true, 'kind' => 'video', 'folder' => 'messages/videos'];
+        if (in_array($extension, $video, true)) {
+            return ['ok' => true, 'kind' => 'video', 'folder' => 'messages/videos', 'allowed' => $video];
         }
 
-        if (in_array($matched, $image, true) || str_starts_with($mimeType, 'image/')) {
-            return ['ok' => true, 'kind' => 'image', 'folder' => 'messages/images'];
+        if (in_array($extension, $image, true)) {
+            return ['ok' => true, 'kind' => 'image', 'folder' => 'messages/images', 'allowed' => $image];
         }
 
-        return ['ok' => true, 'kind' => 'file', 'folder' => 'messages/files'];
+        return ['ok' => true, 'kind' => 'file', 'folder' => 'messages/files', 'allowed' => $documents];
     }
 
     protected function deniesConversation(Conversation $conversation, User $user, $businessId): bool

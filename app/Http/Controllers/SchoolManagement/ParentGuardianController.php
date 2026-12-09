@@ -5,6 +5,7 @@ namespace App\Http\Controllers\SchoolManagement;
 use App\Http\Controllers\Controller;
 use App\Models\ParentGuardian;
 use App\Rules\AcceptsMail;
+use App\Support\SafePublicUpload;
 use App\Services\ParentUniversalCodeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -53,7 +54,7 @@ class ParentGuardianController extends Controller
             'occupation' => 'nullable|string|max:255',
             'emergency_contact' => 'nullable|string|max:255',
             'status' => 'required|in:active,inactive',
-            'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
 
         $business = Auth::user()->business;
@@ -70,7 +71,7 @@ class ParentGuardianController extends Controller
 
         $photoPath = null;
         if ($request->hasFile('photo')) {
-            $photoPath = $request->file('photo')->store('parent-guardians', 'public');
+            $photoPath = SafePublicUpload::storePublic($request->file('photo'), 'parent-guardians', SafePublicUpload::IMAGES);
         }
 
         if ($existing) {
@@ -190,7 +191,7 @@ class ParentGuardianController extends Controller
             'occupation' => 'nullable|string|max:255',
             'emergency_contact' => 'nullable|string|max:255',
             'status' => 'required|in:active,inactive',
-            'photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+            'photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
 
         $photoPath = $parent->photo;
@@ -198,7 +199,7 @@ class ParentGuardianController extends Controller
             if (! empty($photoPath) && Storage::disk('public')->exists($photoPath)) {
                 Storage::disk('public')->delete($photoPath);
             }
-            $photoPath = $request->file('photo')->store('parent-guardians', 'public');
+            $photoPath = SafePublicUpload::storePublic($request->file('photo'), 'parent-guardians', SafePublicUpload::IMAGES);
         }
 
         $data = [

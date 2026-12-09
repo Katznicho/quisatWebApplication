@@ -69,7 +69,7 @@
 
                     <input type="file"
                         name="documents[{{ $documentType->id }}]"
-                        accept=".pdf,.jpg,.jpeg,.png"
+                        accept="application/pdf,.pdf"
                         class="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-blue-700 hover:file:bg-blue-100">
                     @error("documents.{$documentType->id}")
                         <p class="mt-1 text-sm text-red-600">{{ $message }}</p>

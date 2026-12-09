@@ -183,8 +183,7 @@ class ClassAssignmentController extends Controller
                         
                         $directory = 'assignments/files';
                         
-                        $fileContent = SafePublicUpload::decode($base64);
-                        $extension = SafePublicUpload::extension($fileName);
+                        [$fileContent, $extension] = SafePublicUpload::fromBase64($base64, $fileName);
                         $storedFileName = uniqid() . '_' . time() . '.' . $extension;
                         $path = $directory . '/' . $storedFileName;
                         

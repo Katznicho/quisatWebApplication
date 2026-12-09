@@ -22,6 +22,7 @@ use Illuminate\Support\Str;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Validation\Rule;
 use App\Rules\AcceptsMail;
+use App\Support\SafePublicUpload;
 
 class BusinessRegistrationController extends Controller
 {
@@ -67,7 +68,7 @@ class BusinessRegistrationController extends Controller
             'business_country_id' => 'required|exists:countries,id',
             'business_city' => 'required|string|max:255',
             'business_category_id' => 'required|exists:business_categories,id',
-            'business_logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
+            'business_logo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'website_link' => 'nullable|url|max:255',
             'social_facebook' => 'nullable|url|max:255',
             'social_instagram' => 'nullable|url|max:255',
@@ -98,7 +99,7 @@ class BusinessRegistrationController extends Controller
             foreach ($category->requiredDocumentTypesForAccount('business') as $documentType) {
                 $rule = ((bool) $documentType->pivot->is_required) ? 'required' : 'nullable';
                 $validator->addRules([
-                    "documents.{$documentType->id}" => "{$rule}|file|mimes:pdf,jpg,jpeg,png|max:5120",
+                    "documents.{$documentType->id}" => "{$rule}|file|mimes:pdf|max:5120",
                 ]);
             }
         }
@@ -120,7 +121,11 @@ class BusinessRegistrationController extends Controller
             // Handle business logo upload
             $logoPath = null;
             if ($request->hasFile('business_logo')) {
-                $logoPath = $request->file('business_logo')->store('business_logos', 'public');
+                $logoPath = SafePublicUpload::storePublic(
+                    $request->file('business_logo'),
+                    'business_logos',
+                    SafePublicUpload::IMAGES
+                );
             }
 
             // Prepare social media handles
@@ -210,7 +215,11 @@ class BusinessRegistrationController extends Controller
                         continue;
                     }
 
-                    $storedPath = $uploadedFile->store('business_registration_documents', 'public');
+                    $storedPath = SafePublicUpload::storePublic(
+                        $uploadedFile,
+                        'business_registration_documents',
+                        SafePublicUpload::PDF
+                    );
 
                     BusinessRegistrationDocument::create([
                         'business_id' => $business->id,

@@ -109,8 +109,7 @@ class DocumentController extends Controller
 
         $fileData = $validated['file'];
         $originalName = $fileData['name'];
-        $extension = SafePublicUpload::extension($originalName);
-        $binary = SafePublicUpload::decode($fileData['base64']);
+        [$binary, $extension] = SafePublicUpload::fromBase64($fileData['base64'], $originalName, SafePublicUpload::PDF);
         $filename = Str::uuid() . '_' . time() . '.' . $extension;
         $directory = 'school-documents/'.$business->id;
         $path = $directory.'/'.$filename;

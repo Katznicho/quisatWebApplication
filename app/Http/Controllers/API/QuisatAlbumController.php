@@ -11,6 +11,7 @@ use App\Models\QuisatAlbumMedia;
 use App\Models\User;
 use App\Services\QuisatAlbumNotificationService;
 use Illuminate\Http\Request;
+use App\Support\SafePublicUpload;
 use Illuminate\Support\Facades\Storage;
 
 class QuisatAlbumController extends Controller
@@ -120,7 +121,7 @@ class QuisatAlbumController extends Controller
             'is_hd_paid' => 'nullable|boolean',
             'hd_price' => 'nullable|numeric|min:0',
             'photos' => 'nullable|array|max:40',
-            'photos.*' => 'image|mimes:jpeg,png,jpg,gif,webp|max:8192',
+            'photos.*' => 'image|mimes:jpeg,png,jpg,webp|max:8192',
             'tagged_student_ids' => 'nullable|array',
             'tagged_student_ids.*' => 'integer|exists:students,id',
         ]);
@@ -168,7 +169,7 @@ class QuisatAlbumController extends Controller
 
         $request->validate([
             'photos' => 'required|array|max:40',
-            'photos.*' => 'image|mimes:jpeg,png,jpg,gif,webp|max:8192',
+            'photos.*' => 'image|mimes:jpeg,png,jpg,webp|max:8192',
             'tagged_student_ids' => 'nullable|array',
             'tagged_student_ids.*' => 'integer|exists:students,id',
         ]);
@@ -313,7 +314,7 @@ class QuisatAlbumController extends Controller
             $media = QuisatAlbumMedia::create([
                 'album_id' => $album->id,
                 'uploaded_by' => $uploaderId,
-                'path' => $file->store('quisat-moments', 'public'),
+                'path' => SafePublicUpload::storePublic($file, 'quisat-moments', SafePublicUpload::IMAGES),
                 'media_type' => 'photo',
                 'sort_order' => $sort,
             ]);

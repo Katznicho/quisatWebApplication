@@ -128,8 +128,7 @@ class AnnouncementController extends Controller
                     $directory = $fileType === 'image' ? 'announcements/images' : 
                                 ($fileType === 'video' ? 'announcements/videos' : 'announcements/files');
                     
-                    $fileContent = SafePublicUpload::decode($base64);
-                    $extension = SafePublicUpload::extension($fileName);
+                    [$fileContent, $extension] = SafePublicUpload::fromBase64($base64, $fileName);
                     $storedFileName = uniqid() . '_' . time() . '.' . $extension;
                     $path = $directory . '/' . $storedFileName;
                     

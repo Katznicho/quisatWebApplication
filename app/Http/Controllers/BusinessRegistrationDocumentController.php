@@ -23,7 +23,7 @@ class BusinessRegistrationDocumentController extends Controller
 
         $validated = $request->validate([
             'documents' => 'required|array',
-            'documents.*' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120',
+            'documents.*' => 'nullable|file|mimes:pdf|max:5120',
         ]);
 
         $files = [];

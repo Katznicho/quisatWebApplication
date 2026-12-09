@@ -204,7 +204,7 @@
                                     <div class="flex text-sm text-gray-600">
                                         <label for="business_logo" class="relative cursor-pointer bg-white rounded-md font-medium text-indigo-600 hover:text-indigo-500 focus-within:outline-none focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-indigo-500">
                                             <span>Upload a file</span>
-                                            <input id="business_logo" name="business_logo" type="file" accept="image/*" class="sr-only">
+                                            <input id="business_logo" name="business_logo" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only">
                                         </label>
                                         <p class="pl-1">or drag and drop</p>
                                     </div>
@@ -558,7 +558,7 @@
                             ${escapeHtml(doc.name)} ${doc.is_required ? '<span class="text-red-500">*</span>' : '<span class="text-gray-400">(Optional)</span>'}
                         </label>
                         ${doc.description ? `<p class="text-sm text-gray-500 mb-2">${escapeHtml(doc.description)}</p>` : ''}
-                        <input type="file" name="documents[${doc.id}]" accept=".pdf,.jpg,.jpeg,.png"
+                        <input type="file" name="documents[${doc.id}]" accept="application/pdf,.pdf"
                             ${doc.is_required ? 'required' : ''}
                             class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
                     </div>

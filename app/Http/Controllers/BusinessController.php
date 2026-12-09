@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Business;
 use App\Models\Country;
 use App\Rules\AcceptsMail;
+use App\Support\SafePublicUpload;
 use App\Services\WithdrawalFeeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -55,14 +56,14 @@ class BusinessController extends Controller
             'address' => 'required|string|max:255',
             'country_id' => 'required|exists:countries,id',
             'city' => 'required|string|max:255',
-            'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg|max:2048',
+            'logo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
 
         ]);
 
         try {
             // Handle logo upload
             if ($request->hasFile('logo')) {
-                $logoPath = $request->file('logo')->store('logos', 'public');
+                $logoPath = SafePublicUpload::storePublic($request->file('logo'), 'logos', SafePublicUpload::IMAGES);
                 $validated['logo'] = $logoPath;
             } else {
                 $validated['logo'] = null;
@@ -143,13 +144,13 @@ class BusinessController extends Controller
         }
 
         $request->validate([
-            'logo' => 'required|image|mimes:jpeg,png,jpg,gif,svg,webp|max:1024', // 1MB max
+            'logo' => 'required|image|mimes:jpeg,png,jpg,webp|max:1024',
         ]);
 
         try {
             // Handle logo upload
             if ($request->hasFile('logo')) {
-                $logoPath = $request->file('logo')->store('logos', 'public');
+                $logoPath = SafePublicUpload::storePublic($request->file('logo'), 'logos', SafePublicUpload::IMAGES);
                 $business->update(['logo' => $logoPath]);
                 
                 Log::info('Logo updated successfully', [

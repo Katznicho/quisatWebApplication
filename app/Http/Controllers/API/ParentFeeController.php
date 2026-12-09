@@ -315,8 +315,11 @@ class ParentFeeController extends Controller
             return [];
         }
 
-        $binary = SafePublicUpload::decode($proof['base64']);
-        $extension = SafePublicUpload::extension((string) ($proof['name'] ?? 'proof.jpg'));
+        [$binary, $extension] = SafePublicUpload::fromBase64(
+            $proof['base64'],
+            (string) ($proof['name'] ?? 'proof.jpg'),
+            array_merge(SafePublicUpload::IMAGES, SafePublicUpload::PDF)
+        );
         $path = 'fee-proofs/'.$fee->business_id.'/'.$fee->id.'-'.Str::uuid().'.'.$extension;
         Storage::disk('public')->put($path, $binary);
 

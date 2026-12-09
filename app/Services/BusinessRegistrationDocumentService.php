@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\BusinessRegistrationDocument;
 use App\Models\DocumentType;
 use App\Models\User;
+use App\Support\SafePublicUpload;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -81,7 +82,7 @@ class BusinessRegistrationDocumentService
             Storage::disk('public')->delete($existing->file_path);
         }
 
-        $storedPath = $file->store('business_registration_documents', 'public');
+        $storedPath = SafePublicUpload::storePublic($file, 'business_registration_documents', SafePublicUpload::PDF);
 
         $attributes = [
             'file_path' => $storedPath,

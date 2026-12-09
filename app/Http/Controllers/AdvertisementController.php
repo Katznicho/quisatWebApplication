@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Advertisement;
 use App\Models\AdvertisementAnalytics;
 use Illuminate\Http\Request;
+use App\Support\SafePublicUpload;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
@@ -66,7 +67,7 @@ class AdvertisementController extends Controller
                 'title' => 'required|string|max:255',
                 'description' => 'required|string',
                 'media_type' => 'required|in:image,video,text',
-                'media' => 'nullable|file|mimes:jpeg,png,jpg,gif,svg,mp4,avi,mov|max:10240',
+                'media' => 'nullable|file|mimes:jpeg,png,jpg,webp,mp4,mov|max:10240',
                 'target_audience' => 'required|array|min:1',
                 'target_audience.*' => 'in:all_users,staff,students,parents',
                 'start_date' => 'required|date|after_or_equal:today',
@@ -85,7 +86,10 @@ class AdvertisementController extends Controller
             $mediaPath = null;
             if ($request->hasFile('media')) {
                 Log::info('Media file detected, uploading...');
-                $mediaPath = $request->file('media')->store('advertisements', 'public');
+                $mediaFile = $request->file('media');
+                $mediaExt = strtolower($mediaFile->getClientOriginalExtension() ?: '');
+                $mediaAllowed = in_array($mediaExt, ['mp4', 'mov'], true) ? ['mp4', 'mov'] : SafePublicUpload::IMAGES;
+                $mediaPath = SafePublicUpload::storePublic($mediaFile, 'advertisements', $mediaAllowed);
                 Log::info('Media uploaded to: ' . $mediaPath);
             } else {
                 Log::info('No media file provided');
@@ -176,7 +180,7 @@ class AdvertisementController extends Controller
             'title' => 'required|string|max:255',
             'description' => 'required|string',
             'media_type' => 'required|in:image,video,text',
-            'media' => 'nullable|file|mimes:jpeg,png,jpg,gif,svg,mp4,avi,mov|max:10240',
+            'media' => 'nullable|file|mimes:jpeg,png,jpg,webp,mp4,mov|max:10240',
             'target_audience' => 'required|array|min:1',
             'target_audience.*' => 'in:all_users,staff,students,parents',
             'start_date' => 'required|date',
@@ -195,7 +199,10 @@ class AdvertisementController extends Controller
                 if ($advertisement->media_path) {
                     Storage::disk('public')->delete($advertisement->media_path);
                 }
-                $validated['media_path'] = $request->file('media')->store('advertisements', 'public');
+                $mediaFile = $request->file('media');
+                $mediaExt = strtolower($mediaFile->getClientOriginalExtension() ?: '');
+                $mediaAllowed = in_array($mediaExt, ['mp4', 'mov'], true) ? ['mp4', 'mov'] : SafePublicUpload::IMAGES;
+                $validated['media_path'] = SafePublicUpload::storePublic($mediaFile, 'advertisements', $mediaAllowed);
             }
 
             $advertisement->update($validated);

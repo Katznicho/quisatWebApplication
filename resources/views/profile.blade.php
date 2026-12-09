@@ -84,7 +84,7 @@
                             @csrf
                             <div class="flex-1 min-w-[200px]">
                                 <label for="image" class="block text-sm font-medium text-gray-700 mb-1">Choose image (JPEG, PNG, max 2MB)</label>
-                                <input type="file" name="image" id="image" accept="image/jpeg,image/png,image/jpg,image/gif,image/svg+xml" required
+                                <input type="file" name="image" id="image" accept="image/jpeg,image/png,image/webp" required
                                     class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-medium file:bg-[#322f90] file:text-white hover:file:bg-[#252171]">
                             </div>
                             <button type="submit" class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-[#322f90] hover:bg-[#252171] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#322f90]">
