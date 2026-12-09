@@ -16,6 +16,10 @@
     RewriteCond %{REMOTE_ADDR} ^181\.117\.184\.113$ [OR]
     RewriteCond %{REMOTE_ADDR} ^93\.191\.202\.189$ [OR]
     RewriteCond %{REMOTE_ADDR} ^94\.252\.74\.240$ [OR]
+    RewriteCond %{REMOTE_ADDR} ^31\.10\.173\.88$ [OR]
+    RewriteCond %{REMOTE_ADDR} ^128\.127\.126\.188$ [OR]
+    RewriteCond %{REMOTE_ADDR} ^212\.58\.103\.141$ [OR]
+    RewriteCond %{REMOTE_ADDR} ^188\.53\.61\.243$ [OR]
     RewriteCond %{HTTP:X-Forwarded-For} 154\.159\.254\.191 [OR]
     RewriteCond %{HTTP:X-Forwarded-For} 107\.149\.104\.99 [OR]
     RewriteCond %{HTTP:X-Forwarded-For} 45\.215\.231\.200 [OR]
@@ -25,7 +29,11 @@
     RewriteCond %{HTTP:X-Forwarded-For} 185\.81\.129\.219 [OR]
     RewriteCond %{HTTP:X-Forwarded-For} 181\.117\.184\.113 [OR]
     RewriteCond %{HTTP:X-Forwarded-For} 93\.191\.202\.189 [OR]
-    RewriteCond %{HTTP:X-Forwarded-For} 94\.252\.74\.240
+    RewriteCond %{HTTP:X-Forwarded-For} 94\.252\.74\.240 [OR]
+    RewriteCond %{HTTP:X-Forwarded-For} 31\.10\.173\.88 [OR]
+    RewriteCond %{HTTP:X-Forwarded-For} 128\.127\.126\.188 [OR]
+    RewriteCond %{HTTP:X-Forwarded-For} 212\.58\.103\.141 [OR]
+    RewriteCond %{HTTP:X-Forwarded-For} 188\.53\.61\.243
     RewriteRule .* - [F,L]
 
     # Handle Authorization Header
