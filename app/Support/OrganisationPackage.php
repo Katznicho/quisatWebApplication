@@ -108,7 +108,93 @@ class OrganisationPackage
         return in_array($service, self::enabledServices($business), true);
     }
 
-    public static function payload(Business $business): array
+    /**
+     * Services that are always on for a parent, whatever they choose.
+     *
+     * @return array<int, string>
+     */
+    public static function alwaysServices(): array
+    {
+        return array_keys(array_filter(self::SERVICES, fn (array $service) => $service['always']));
+    }
+
+    /**
+     * The services a parent chose. Until they choose, only the always-on
+     * services show, so the app asks them to pick.
+     *
+     * @return array<int, string>
+     */
+    public static function parentChoice(ParentGuardian $parent): array
+    {
+        $chosen = $parent->services_chosen_at && is_array($parent->chosen_services)
+            ? $parent->chosen_services
+            : [];
+        $valid = array_values(array_filter($chosen, fn ($key) => is_string($key) && isset(self::SERVICES[$key])));
+
+        return array_values(array_unique([...self::alwaysServices(), ...$valid]));
+    }
+
+    /**
+     * The services a parent may choose from: every service their linked
+     * organisations' packages include, or all of them with no organisation.
+     *
+     * @return array<int, string>
+     */
+    public static function availableForParent(ParentGuardian $parent): array
+    {
+        $businesses = $parent->activeBusinesses()->get();
+        if ($parent->business && ! $businesses->contains('id', $parent->business->id)) {
+            $businesses->push($parent->business);
+        }
+        if ($businesses->isEmpty()) {
+            return array_keys(self::SERVICES);
+        }
+
+        $available = $businesses->flatMap(fn (Business $business) => self::enabledServices($business))->unique()->all();
+
+        return array_values(array_filter(array_keys(self::SERVICES), fn ($key) => in_array($key, $available, true)));
+    }
+
+    /**
+     * What a parent sees: services the organisation allows and the parent chose.
+     *
+     * @return array<int, string>
+     */
+    public static function enabledServicesForParent(?Business $business, ParentGuardian $parent): array
+    {
+        $allowed = $business ? self::enabledServices($business) : array_keys(self::SERVICES);
+
+        return array_values(array_intersect($allowed, self::parentChoice($parent)));
+    }
+
+    public static function parentAllows(?Business $business, ParentGuardian $parent, string $service): bool
+    {
+        return in_array($service, self::enabledServicesForParent($business, $parent), true);
+    }
+
+    /**
+     * The parent's services screen: each service, whether they may pick it
+     * and whether it is on.
+     */
+    public static function parentServicesPayload(ParentGuardian $parent): array
+    {
+        $available = self::availableForParent($parent);
+        $chosen = self::parentChoice($parent);
+
+        return [
+            'services_chosen' => $parent->services_chosen_at !== null,
+            'chosen_services' => $chosen,
+            'services' => collect(self::SERVICES)->map(fn (array $service, string $key) => [
+                'key' => $key,
+                'label' => $service['label'],
+                'always' => $service['always'],
+                'available' => in_array($key, $available, true),
+                'chosen' => in_array($key, $chosen, true),
+            ])->values()->all(),
+        ];
+    }
+
+    public static function payload(Business $business, ?ParentGuardian $parent = null): array
     {
         $key = in_array($business->package, self::keys(), true) ? $business->package : self::FREE;
         $plan = self::findPlan($key);
@@ -118,7 +204,9 @@ class OrganisationPackage
             'package_name' => $plan?->name ?: ucfirst($key),
             'package_price' => $plan?->price !== null ? (string) $plan->price : null,
             'package_currency' => $plan?->currency_code,
-            'community_services' => self::enabledServices($business),
+            'community_services' => $parent
+                ? self::enabledServicesForParent($business, $parent)
+                : self::enabledServices($business),
         ];
     }
 

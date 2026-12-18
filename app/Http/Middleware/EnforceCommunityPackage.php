@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\ParentGuardian;
 use App\Support\OrganisationPackage;
 use Closure;
 use Illuminate\Http\Request;
@@ -17,6 +18,23 @@ class EnforceCommunityPackage
         }
 
         $business = OrganisationPackage::businessFromRequest($request);
+        $user = $request->user() ?: auth('sanctum')->user();
+
+        if ($user instanceof ParentGuardian) {
+            if (! OrganisationPackage::parentAllows($business, $user, $service)) {
+                $includedByOrganisation = ! $business || OrganisationPackage::allows($business, $service);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => $includedByOrganisation
+                        ? 'Turn this service on in My services to use it.'
+                        : 'This service is not included in your organisation package.',
+                ], 403);
+            }
+
+            return $next($request);
+        }
+
         if (! $business || OrganisationPackage::allows($business, $service)) {
             return $next($request);
         }

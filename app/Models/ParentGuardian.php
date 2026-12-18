@@ -33,6 +33,8 @@ class ParentGuardian extends Model
         'photo',
         'account_type',
         'universal_code',
+        'chosen_services',
+        'services_chosen_at',
     ];
 
     protected $hidden = [
@@ -43,6 +45,8 @@ class ParentGuardian extends Model
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
         'deleted_at' => 'datetime',
+        'chosen_services' => 'array',
+        'services_chosen_at' => 'datetime',
     ];
 
     protected static function booted()

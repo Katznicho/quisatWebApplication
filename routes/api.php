@@ -231,6 +231,8 @@ Route::prefix('v1')->middleware(['community.package', 'attendant.isolate'])->gro
         // Parent universal account (outside business.scope — guests have no business yet)
         Route::prefix('parent')->group(function () {
             Route::get('me', [ParentUniversalAccountController::class, 'me']);
+            Route::get('services', [ParentUniversalAccountController::class, 'services']);
+            Route::put('services', [ParentUniversalAccountController::class, 'updateServices']);
             Route::get('universal-code', [ParentUniversalAccountController::class, 'universalCode']);
             Route::post('universal-code/regenerate', [ParentUniversalAccountController::class, 'regenerate']);
             Route::put('children/school-attended', [ParentUniversalAccountController::class, 'updateSchoolAttended']);

@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use App\Support\OrganisationPackage;
 
 class AuthController extends Controller
 {
@@ -1105,7 +1106,7 @@ class AuthController extends Controller
 
         $businesses = $parent->memberships
             ->filter(fn ($m) => $m->status === 'active' && $m->business)
-            ->map(function ($membership) {
+            ->map(function ($membership) use ($parent) {
                 $business = $membership->business;
 
                 return [
@@ -1126,7 +1127,7 @@ class AuthController extends Controller
                     'is_school' => $business->isSchool(),
                     'is_church' => $business->isChurch(),
                     'is_clinic' => $business->isClinic(),
-                    ...$business->packagePayload(),
+                    ...$business->packagePayload($parent),
                     'joined_via' => $membership->joined_via,
                     'joined_at' => optional($membership->joined_at)->toIso8601String(),
                     'membership_status' => $membership->status,
@@ -1155,7 +1156,7 @@ class AuthController extends Controller
                 'is_school' => $b->isSchool(),
                 'is_church' => $b->isChurch(),
                 'is_clinic' => $b->isClinic(),
-                ...$b->packagePayload(),
+                ...$b->packagePayload($parent),
             ];
         }
 
@@ -1183,6 +1184,7 @@ class AuthController extends Controller
             'photo_url' => $this->resolvePhotoUrl($parent->photo),
             'business' => $primaryBusiness,
             'businesses' => $businesses->all(),
+            ...OrganisationPackage::parentServicesPayload($parent),
             'students' => $parent->students->map(function ($student) {
                 return [
                     'id' => $student->id,

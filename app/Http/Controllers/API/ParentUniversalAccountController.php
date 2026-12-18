@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use App\Support\CountryScope;
+use App\Support\OrganisationPackage;
 use Illuminate\Support\Str;
 
 class ParentUniversalAccountController extends Controller
@@ -110,6 +111,70 @@ class ParentUniversalAccountController extends Controller
         return response()->json([
             'success' => true,
             'data' => $this->parentPayload($parent),
+        ]);
+    }
+
+    /**
+     * GET /api/v1/parent/services
+     * The community services this parent can choose, and which are on.
+     */
+    public function services(Request $request)
+    {
+        $parent = $this->requireParent($request);
+        if (! $parent instanceof ParentGuardian) {
+            return $parent;
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => OrganisationPackage::parentServicesPayload($parent),
+        ]);
+    }
+
+    /**
+     * PUT /api/v1/parent/services
+     * Saves the parent's choice. Services their organisation does not include
+     * are ignored; always-on services stay on.
+     */
+    public function updateServices(Request $request)
+    {
+        $parent = $this->requireParent($request);
+        if (! $parent instanceof ParentGuardian) {
+            return $parent;
+        }
+
+        $validator = Validator::make($request->all(), [
+            'services' => ['present', 'array'],
+            'services.*' => ['string', 'in:'.implode(',', array_keys(OrganisationPackage::SERVICES))],
+        ]);
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Choose services from the list.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $available = OrganisationPackage::availableForParent($parent);
+        $chosen = array_values(array_unique(array_filter(
+            $request->input('services', []),
+            fn ($key) => in_array($key, $available, true),
+        )));
+
+        $parent->forceFill([
+            'chosen_services' => $chosen,
+            'services_chosen_at' => now(),
+        ])->save();
+
+        $parent->load(['students', 'memberships.business']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Your services are saved.',
+            'data' => [
+                ...OrganisationPackage::parentServicesPayload($parent),
+                'parent' => $this->parentPayload($parent),
+            ],
         ]);
     }
 
@@ -405,6 +470,7 @@ class ParentUniversalAccountController extends Controller
             'photo_url' => $this->resolvePhotoUrl($parent->photo),
             'business' => $primaryBusiness ? $this->mapBusiness($primaryBusiness) : null,
             'businesses' => $this->mapBusinesses($parent),
+            ...OrganisationPackage::parentServicesPayload($parent),
             'students' => ($parent->relationLoaded('students') ? $parent->students : $parent->students()->get())
                 ->map(function ($student) {
                     return [
@@ -452,10 +518,11 @@ class ParentUniversalAccountController extends Controller
 
         return $memberships
             ->filter(fn ($m) => $m->status === 'active' && $m->business)
-            ->map(function ($membership) {
+            ->map(function ($membership) use ($parent) {
                 $business = $membership->business;
 
                 return array_merge($this->mapBusiness($business), [
+                    'community_services' => OrganisationPackage::enabledServicesForParent($business, $parent),
                     'joined_via' => $membership->joined_via,
                     'joined_at' => optional($membership->joined_at)->toIso8601String(),
                     'membership_status' => $membership->status,

@@ -357,9 +357,9 @@ class Business extends Model
         return (string) ($this->businessCategory()->value('name') ?? '');
     }
 
-    public function packagePayload(): array
+    public function packagePayload(?ParentGuardian $parent = null): array
     {
-        return \App\Support\OrganisationPackage::payload($this);
+        return \App\Support\OrganisationPackage::payload($this, $parent);
     }
 
     public function timezoneName(): string
