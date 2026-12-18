@@ -16,9 +16,46 @@
                     </div>
                 @endif
 
-                <form method="POST" action="{{ route('marzpay.settings.update') }}" class="space-y-8">
+                <form method="POST" action="{{ route('marzpay.settings.update') }}" class="space-y-8" autocomplete="off">
                     @csrf
                     @method('PUT')
+
+                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-5">
+                        <div class="mb-4 flex items-start justify-between gap-4">
+                            <div>
+                                <h3 class="text-lg font-semibold text-gray-800 dark:text-white">API account</h3>
+                                <p class="mt-1 text-sm text-gray-500">School-fee collections use this MarzPay account. Paste a new key and secret after the owner regenerates them. Saved values are never shown here.</p>
+                            </div>
+                            <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold {{ $settings->hasUsablePayCredentials() ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900' }}">
+                                {{ $settings->hasUsablePayCredentials() ? 'Ready' : 'Not set' }}
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">API key</label>
+                                <input type="password" name="marzpay_api_key" value="" autocomplete="new-password" spellcheck="false"
+                                    placeholder="{{ $settings->hasUsablePayCredentials() ? 'Leave blank to keep the saved key' : 'Paste the API key' }}"
+                                    class="w-full rounded border border-gray-300 dark:border-gray-600 dark:bg-gray-900 px-3 py-2 text-sm">
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">API secret</label>
+                                <input type="password" name="marzpay_api_secret" value="" autocomplete="new-password" spellcheck="false"
+                                    placeholder="{{ $settings->hasUsablePayCredentials() ? 'Leave blank to keep the saved secret' : 'Paste the API secret' }}"
+                                    class="w-full rounded border border-gray-300 dark:border-gray-600 dark:bg-gray-900 px-3 py-2 text-sm">
+                            </div>
+                        </div>
+                        @error('marzpay_api_key')
+                            <p class="mt-2 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                        @error('marzpay_api_secret')
+                            <p class="mt-2 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                        @if ($settings->credentialsUnreadable())
+                            <p class="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">A key was saved but could not be read. Paste the API key and secret again.</p>
+                        @elseif ($settings->hasUsablePayCredentials())
+                            <p class="mt-3 text-xs text-gray-500">A key is already saved. Leave both boxes empty to keep it, or paste a new key and secret together to replace it.</p>
+                        @endif
+                    </div>
 
                     <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-5">
                         <h3 class="text-lg font-semibold text-gray-800 dark:text-white mb-4">Mobile Money Charge</h3>

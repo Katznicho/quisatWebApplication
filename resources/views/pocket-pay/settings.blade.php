@@ -7,7 +7,7 @@
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('success') }}</div>
         @endif
 
-        <form method="POST" action="{{ route('pocket-pay.settings.update') }}" class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <form method="POST" action="{{ route('pocket-pay.settings.update') }}" autocomplete="off" class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
             @csrf
             @method('PUT')
             <div class="space-y-6">
@@ -30,20 +30,20 @@
                         @error('marzpay_base_url') <p class="text-sm text-rose-600">{{ $message }}</p> @enderror
                         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <label class="block text-sm font-medium text-slate-700 dark:text-slate-200">API key
-                                <input type="text" name="pp_key" autocomplete="off" spellcheck="false" value="{{ old('pp_key', old('marzpay_api_key')) }}" placeholder="{{ $settings->maskedPayKey() ?: 'Paste the API key' }}" class="{{ $field }} mt-1.5 font-normal">
+                                <input type="password" name="pp_key" autocomplete="new-password" spellcheck="false" value="" placeholder="{{ $settings->hasPayCredentials() ? 'Leave blank to keep the saved key' : 'Paste the API key' }}" class="{{ $field }} mt-1.5 font-normal">
                             </label>
                             <label class="block text-sm font-medium text-slate-700 dark:text-slate-200">API secret
-                                <input type="text" name="pp_token" autocomplete="off" spellcheck="false" value="{{ old('pp_token', old('marzpay_api_secret')) }}" placeholder="Paste the API secret" class="{{ $field }} mt-1.5 font-normal">
+                                <input type="password" name="pp_token" autocomplete="new-password" spellcheck="false" value="" placeholder="{{ $settings->hasPayCredentials() ? 'Leave blank to keep the saved secret' : 'Paste the API secret' }}" class="{{ $field }} mt-1.5 font-normal">
                             </label>
                         </div>
                         @error('marzpay_api_key') <p class="text-sm text-rose-600">{{ $message }}</p> @enderror
                         @error('marzpay_api_secret') <p class="text-sm text-rose-600">{{ $message }}</p> @enderror
                         @if ($settings->credentialsUnreadable())
                             <p class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">A key was saved but could not be read. Paste the API key and secret again.</p>
-                        @elseif ($settings->maskedPayKey())
-                            <p class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved API key <span class="font-mono">{{ $settings->maskedPayKey() }}</span>. Saving again replaces this key and the secret.</p>
+                        @elseif ($settings->hasPayCredentials())
+                            <p class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">A key is saved and is not shown here. Leave both boxes empty to keep it, or paste a new key and secret together to replace it.</p>
                         @else
-                            <p class="text-xs leading-5 text-slate-400">Paste the API key and API secret from the Pocket Pay Marz account. Saving stores both.</p>
+                            <p class="text-xs leading-5 text-slate-400">Paste the API key and API secret from the Pocket Pay Marz account. Saving stores both. The saved values are never shown on this page.</p>
                         @endif
                     </div>
                 </section>
@@ -62,7 +62,7 @@
                     </div>
                     <div class="mt-6 space-y-4">
                         <label class="block text-sm font-medium text-slate-700 dark:text-slate-200">Signing secret
-                            <input type="text" name="pp_sign" autocomplete="off" spellcheck="false" value="{{ old('pp_sign', old('marzpay_webhook_secret')) }}" placeholder="{{ $settings->hasWebhookSecret() ? 'Signing secret saved' : 'Paste the signing secret' }}" class="{{ $field }} mt-1.5 font-normal">
+                            <input type="password" name="pp_sign" autocomplete="new-password" spellcheck="false" value="" placeholder="{{ $settings->hasWebhookSecret() ? 'Leave blank to keep the saved secret' : 'Paste the signing secret' }}" class="{{ $field }} mt-1.5 font-normal">
                         </label>
                         @error('marzpay_webhook_secret') <p class="text-sm text-rose-600">{{ $message }}</p> @enderror
                         @if ($settings->hasWebhookSecret())

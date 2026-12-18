@@ -273,15 +273,15 @@ class PocketPayController extends Controller
 
         if (($apiKey === '') xor ($apiSecret === '')) {
             return back()->withErrors([
-                'marzpay_api_key' => 'Paste the API key and the API secret together.',
-            ])->withInput();
+                'marzpay_api_key' => 'Paste the API key and the API secret together. Leave both empty to keep the saved key.',
+            ])->withInput($request->except(['pp_key', 'pp_token', 'pp_sign', 'marzpay_api_key', 'marzpay_api_secret', 'marzpay_webhook_secret']));
         }
 
         if ($apiKey === '' || $apiSecret === '') {
             if (! $hadKeys) {
                 return back()->withErrors([
                     'marzpay_api_key' => 'The API key and secret did not get saved. Paste both into the boxes and save again.',
-                ])->withInput();
+                ])->withInput($request->except(['pp_key', 'pp_token', 'pp_sign', 'marzpay_api_key', 'marzpay_api_secret', 'marzpay_webhook_secret']));
             }
         } else {
             $settings->marzpay_api_key = $apiKey;
@@ -301,12 +301,12 @@ class PocketPayController extends Controller
                 'marzpay_api_key' => $fresh && $fresh->credentialsUnreadable()
                     ? 'The key was written but could not be read back. Paste both values again.'
                     : 'The API key and secret were not stored. Paste both again.',
-            ])->withInput();
+            ])->withInput($request->except(['pp_key', 'pp_token', 'pp_sign', 'marzpay_api_key', 'marzpay_api_secret', 'marzpay_webhook_secret']));
         }
 
         return redirect()
             ->route('pocket-pay.settings.edit')
-            ->with('success', 'Pocket Pay account is ready. Saved key '.$fresh->maskedPayKey().'.');
+            ->with('success', 'Pocket Pay account is ready. The API key is saved and is not shown on this page.');
     }
 
     public function canteens()

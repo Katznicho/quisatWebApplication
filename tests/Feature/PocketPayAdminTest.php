@@ -70,6 +70,13 @@ class PocketPayAdminTest extends TestCase
         $this->schoolAdmin = User::forceCreate([
             'name' => 'Head Teacher', 'email' => 'head@hill.test', 'business_id' => $this->school->id, 'role_id' => $adminRole->id,
         ]);
+        foreach ([$this->superAdmin, $this->schoolAdmin] as $admin) {
+            $admin->forceFill([
+                'email_verified_at' => now(),
+                'two_factor_secret' => encrypt('test-secret'),
+                'two_factor_confirmed_at' => now(),
+            ])->save();
+        }
 
         $parent = ParentGuardian::forceCreate(['first_name' => 'Ruth', 'last_name' => 'N', 'phone' => '0772000111', 'business_id' => $this->school->id]);
         $this->student = Student::forceCreate([
@@ -677,8 +684,55 @@ class PocketPayAdminTest extends TestCase
         $this->actingAs($this->superAdmin)
             ->get(route('pocket-pay.settings.edit'))
             ->assertOk()
-            ->assertSee('pock…-key')
-            ->assertSee('Ready');
+            ->assertSee('Ready')
+            ->assertDontSee('pocket-live-key')
+            ->assertDontSee($secret)
+            ->assertDontSee('pock…-key')
+            ->assertSee('Leave blank to keep the saved key');
+    }
+
+    public function test_owner_can_replace_school_marzpay_keys_without_seeing_them(): void
+    {
+        $this->actingAs($this->superAdmin)
+            ->get(route('marzpay.settings.edit'))
+            ->assertOk()
+            ->assertSee('API account');
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('marzpay.settings.update'), [
+                'mobile_money_charge_type' => 'fixed',
+                'mobile_money_charge_value' => 0,
+                'card_charge_type' => 'fixed',
+                'card_charge_value' => 0,
+                'marzpay_api_key' => 'school-live-key',
+                'marzpay_api_secret' => 'school-live-secret',
+            ])
+            ->assertRedirect(route('marzpay.settings.edit'))
+            ->assertSessionHas('success');
+
+        $settings = \App\Models\MarzPaySetting::current()->fresh();
+        $this->assertSame('school-live-key', $settings->payKey());
+        $this->assertSame('school-live-secret', $settings->paySecret());
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('marzpay.settings.edit'))
+            ->assertOk()
+            ->assertSee('Ready')
+            ->assertDontSee('school-live-key')
+            ->assertDontSee('school-live-secret');
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('marzpay.settings.update'), [
+                'mobile_money_charge_type' => 'fixed',
+                'mobile_money_charge_value' => 500,
+                'card_charge_type' => 'fixed',
+                'card_charge_value' => 0,
+            ])
+            ->assertRedirect(route('marzpay.settings.edit'));
+
+        $kept = \App\Models\MarzPaySetting::current()->fresh();
+        $this->assertSame('school-live-key', $kept->payKey());
+        $this->assertSame(500.0, (float) $kept->mobile_money_charge_value);
     }
 
     public function test_super_admin_downloads_every_pocket_pay_money_report(): void

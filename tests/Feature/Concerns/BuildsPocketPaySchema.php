@@ -56,6 +56,9 @@ trait BuildsPocketPaySchema
             $t->unsignedBigInteger('business_id')->nullable();
             $t->unsignedBigInteger('role_id')->nullable();
             $t->string('phone')->nullable();
+            $t->timestamp('email_verified_at')->nullable();
+            $t->text('two_factor_secret')->nullable();
+            $t->timestamp('two_factor_confirmed_at')->nullable();
             $t->timestamps();
         });
         Schema::create('roles', function ($t) {
@@ -124,6 +127,7 @@ trait BuildsPocketPaySchema
             '2019_12_14_000001_create_personal_access_tokens_table.php',
             '2026_06_18_000001_create_payment_collections_table.php',
             '2026_06_18_100001_create_marzpay_settings_table.php',
+            '2026_12_12_101800_add_api_credentials_to_marzpay_settings.php',
             '2026_06_18_100002_add_charge_fields_to_payment_collections_table.php',
             '2026_06_19_100005_add_business_credited_at_to_payment_collections_table.php',
             '2026_10_31_100001_create_marzsms_tables.php',

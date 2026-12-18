@@ -125,16 +125,20 @@ class MarzPayService
 
     protected function apiKey(): string
     {
-        return $this->pocketCredentials
-            ? (string) $this->pocketCredentials->marzpay_api_key
-            : (string) config('marzpay.api_key');
+        if ($this->pocketCredentials) {
+            return (string) $this->pocketCredentials->marzpay_api_key;
+        }
+
+        return (string) (MarzPaySetting::current()->payKey() ?? '');
     }
 
     protected function apiSecret(): string
     {
-        return $this->pocketCredentials
-            ? (string) $this->pocketCredentials->marzpay_api_secret
-            : (string) config('marzpay.api_secret');
+        if ($this->pocketCredentials) {
+            return (string) $this->pocketCredentials->marzpay_api_secret;
+        }
+
+        return (string) (MarzPaySetting::current()->paySecret() ?? '');
     }
 
     protected function hasApiCredentials(): bool
