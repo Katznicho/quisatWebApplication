@@ -24,6 +24,10 @@ class LoginAdvertManagement extends Component implements HasForms, HasTable
     use InteractsWithForms;
     use InteractsWithTable;
 
+    private const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+    private const VIDEO_TYPES = ['video/mp4', 'video/quicktime'];
+
     public function mount(): void
     {
         abort_unless(TenantScope::isSuperAdmin(), 403);
@@ -120,10 +124,30 @@ class LoginAdvertManagement extends Component implements HasForms, HasTable
                 ->disk('public')
                 ->directory('login-adverts/creatives')
                 ->required()
-                ->acceptedFileTypes(fn (Get $get): array => $get('creative_type') === 'video'
-                    ? ['video/mp4', 'video/quicktime']
-                    : ['image/jpeg', 'image/png', 'image/webp'])
-                ->maxSize(fn (Get $get): int => $get('creative_type') === 'video' ? 20480 : 5120),
+                // The picker is built once and does not change when Creative changes,
+                // so it accepts both kinds and the rule below checks the match.
+                ->acceptedFileTypes([...self::IMAGE_TYPES, ...self::VIDEO_TYPES])
+                ->maxSize(20480)
+                ->helperText('Image: JPG, PNG or WebP up to 5 MB. Video: MP4 or MOV up to 20 MB.')
+                ->rules([
+                    fn (Get $get) => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
+                        if (! $value instanceof \Illuminate\Http\UploadedFile) {
+                            return;
+                        }
+                        $isVideo = $get('creative_type') === 'video';
+                        $mime = (string) $value->getMimeType();
+                        if (! in_array($mime, $isVideo ? self::VIDEO_TYPES : self::IMAGE_TYPES, true)) {
+                            $fail($isVideo
+                                ? 'Choose an MP4 or MOV video, or set Creative to Image.'
+                                : 'Choose a JPG, PNG or WebP image, or set Creative to Video.');
+
+                            return;
+                        }
+                        if (! $isVideo && $value->getSize() > 5 * 1024 * 1024) {
+                            $fail('Images must be 5 MB or smaller.');
+                        }
+                    },
+                ]),
             TextInput::make('headline')
                 ->label('Headline')
                 ->maxLength(160)
