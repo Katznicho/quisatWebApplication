@@ -51,19 +51,19 @@ class AuthController extends Controller
 
             $credentials = $request->only('email', 'password');
 
-            if (! Auth::attempt($credentials)) {
+            // Check the password without signing in, so the "new sign-in"
+            // email only goes out once every check below has passed.
+            if (! Auth::validate($credentials)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Invalid credentials',
                 ], 401);
             }
 
-            $user = Auth::user();
+            $user = Auth::getLastAttempted();
 
             // Check if user is active
             if ($user->status !== 'active') {
-                Auth::logout();
-
                 return response()->json([
                     'success' => false,
                     'message' => 'Account is not active. Please contact support.',
@@ -71,8 +71,6 @@ class AuthController extends Controller
             }
 
             if ($user->mustVerifyEmailBeforeAccess()) {
-                Auth::logout();
-
                 return response()->json([
                     'success' => false,
                     'message' => 'Please verify your email before continuing.',
@@ -80,8 +78,6 @@ class AuthController extends Controller
             }
 
             if ($user->mustUseTwoFactor() && ! $user->hasEnabledTwoFactorAuthentication()) {
-                Auth::logout();
-
                 return response()->json([
                     'success' => false,
                     'message' => 'Enable two-factor authentication in Settings before signing in as an administrator.',
@@ -97,15 +93,20 @@ class AuthController extends Controller
                 );
 
                 if (! $valid) {
-                    Auth::logout();
+                    $sentCode = filled($request->input('code', $request->input('otp')))
+                        || filled($request->input('recovery_code'));
 
                     return response()->json([
                         'success' => false,
-                        'message' => 'A valid two-factor authentication code is required.',
+                        'message' => $sentCode
+                            ? 'That code is not right. Enter the current code from your authenticator app.'
+                            : 'Enter the 6-digit code from your authenticator app.',
                         'two_factor' => true,
                     ], 403);
                 }
             }
+
+            Auth::login($user);
 
             // Create token
             $token = $user->createToken($request->device_name ?? 'mobile-app')->plainTextToken;
